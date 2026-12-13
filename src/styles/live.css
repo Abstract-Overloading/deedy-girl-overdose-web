@@ -1,0 +1,44 @@
+.transform { position: absolute; inset: 0; width: 100%; background: #180f2b }
+.transform > span { position: absolute; bottom: 8px; right: 10px; font-size: 18px; color: white;
+  background: #321861bb; padding: 4px 12px; border: 2px solid white }
+.broadcast { position: absolute; inset: 0; background: url('/local/ui/haisin.png') center/100% 100% }
+.live-url { position: absolute; top: 16px; left: 162px; font-size: 18px; color: #ab91c6 }
+.video { position: absolute; top: 86px; left: 55px; width: 696px; height: 454px }
+.on-air { position: absolute; top: 14px; left: 12px; color: white; background: #ff4571; font-size: 18px; padding: 2px 8px }
+.subtitle { position: absolute; bottom: 10px; left: 4%; width: 92%; color: #fff; font-size: 26px; white-space: pre-line; line-height: 1.4;
+  padding: 5px 10px; background: #351077b5; overflow-wrap: anywhere; animation: appear .15s ease-out }
+.video-title { position: absolute; left: 56px; top: 555px; width: 692px; font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.video-detail { position: absolute; left: 56px; top: 625px; font-size: 20px; color: var(--ink2) }
+.creator { position: absolute; top: 684px; left: 58px; display: flex; align-items: center; gap: 16px; font-size: 22px }
+.comments-title { position: absolute; top: 102px; left: 800px; font-size: 20px }
+.comments { position: absolute; left: 779px; top: 141px; width: 401px; height: 441px; padding: 8px; overflow-y: auto }
+.comment { width: 100%; display: flex; gap: 9px; padding: 8px; font-size: 20px; align-items: flex-start; text-align: left; margin-bottom: 4px;
+  overflow-wrap: anywhere; animation: appear .18s linear }
+.comment img { flex: none; width: 32px; height: 32px }
+.comment .trash { width: 22px; height: 26px; margin-left: auto }
+.comment.bad:hover { background: #ffbdd4 }
+.subtitle.anti { color: #ffaceb; background: #260c48f0 }
+.rainbow i { height: 10px; display: block; margin-bottom: 3px }
+.broadcast.inverted { filter: invert(1) }
+.comment.paid { background: var(--paid); border: 2px solid #30205660; color: #28163e }
+.comment.paid:hover, .comment.picked { border-color: var(--ink); background: #ffdf7f }
+.live-controls { position: absolute; right: 25px; top: 96px; display: grid; gap: 12px }
+.live-controls button { width: 150px; font-size: 21px }
+.selected-title { position: absolute; top: 789px; left: 56px }
+.selected-comments { position: absolute; top: 755px; left: 242px; width: 938px; height: 108px; display: flex; gap: 14px }
+.selected-comments button { flex: 1; height: 100%; border: 2px solid var(--ink2); background: #9cfaef; padding: 7px;
+  font-size: 19px; overflow: hidden }
+.selected-comments button:disabled { background: #eedbff; border-style: dashed }
+.live-progress { position: absolute; bottom: 1px; left: 0; width: 100%; height: 5px; background: #f4dbed }
+.live-progress i { height: 100%; background: #fc67ae; display: block; transition: width .3s }
+.broadcast.dark { background-image: url('/local/ui/haisin_dark.png'); color: #f2cdff }
+.meta-stream { background: #12062ae6; z-index: 195 }
+.meta-cast { position: absolute; inset: 0; background: url('/local/ui/haisin.png') center / 100% 100% }
+.meta-cast img { position: absolute; left: calc(50% - 161px); top: 135px; transform-origin: 50% 8%; animation: approach linear forwards }
+@keyframes approach { from { transform: scale(1) } to { transform: scale(6) } }
+.meta-hand { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(3) }
+.meta-line { position: absolute; z-index: 2; inset: 0; width: 100%; padding-top: 200px }
+.meta-line span { color: white; background: #271836cb; padding: 6px 20px; font-size: 32px }
+.meta-options { position: absolute; top: 720px; width: 100%; display: grid; justify-items: center; gap: 20px; z-index: 3 }
+.meta-options .retro { width: max-content; min-width: 200px; padding-inline: 20px }
+

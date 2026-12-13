@@ -1,0 +1,226 @@
+.desktop { background: url('/local/ui/FHDbg.png'); position: absolute; inset: 0 }
+.side { position: absolute; top: 0; bottom: 0; width: 242px; background-size: 100% 100% }
+.side.left { left: 0 }
+.side.right { right: 0; transform: scaleX(-1) }
+.shortcut { position: absolute; width: 168px; height: 100px; left: 20px;
+  display: flex; flex-direction: column; gap: 5px; align-items: center; font-size: 22px }
+.shortcut > img:first-child { width: 64px; height: 64px }
+.shortcut > span { padding: 0 6px }
+.shortcut:focus-visible > span, .shortcut:hover > span { background: var(--ink); color: white }
+.shortcut:hover > img:first-child { filter: brightness(1.12) }
+.shortcut.locked,.shortcut.secret:disabled { opacity: .14 }
+.shortcut.secret { top: 267px; left: 620px; width: 200px; font-size: 20px }
+.shortcut.journal { width: 200px; font-size: 20px }
+.journal ~ .goal { left: 212px }
+.incoming,.incoming img { display: block; width: 100%; height: 100% }
+.secret-text { height: 100%; overflow-y: auto; padding: 22px 26px; background: white; white-space: pre-line;
+  line-height: 1.4; font-size: 23px; color: #222; user-select: text }
+.goal { position: absolute; left: 17px; bottom: 83px; width: 175px; padding: 16px 7px 21px; font-size: 19px;
+  background: #fffab6; box-shadow: 4px 5px #7e56d55c; transform: rotate(-3deg) }
+.goal span,.goal b { display: block; margin: 7px 0; color: #ab5099; font-weight: normal }
+.goal span { letter-spacing: .14em; border-bottom: 2px dotted #ce88c1; padding-bottom: 8px }
+.goal::before { content: ''; position: absolute; width: 78px; height: 22px; background: #ffa8eaba; top: -8px; left: 50px }
+.rent-mail { background: #fffbff; padding: 22px 36px; height: 100%; display: flex; flex-direction: column; gap: 16px; align-items: center }
+.rent-mail > div { width: 100%; display: flex; gap: 20px; align-items: center; border-bottom: 2px dotted; padding-bottom: 16px }
+.rent-mail img { width: 65px }
+.rent-mail p { flex: 1; width: 100%; overflow: auto; white-space: pre-line; font-size: 23px; line-height: 1.48; user-select: text }
+.app-mail .bar img:first-child { object-fit: contain }
+.postpet,.postpet img { width: 100%; height: 100% }
+.badge { position: absolute; right: 34px; top: -3px; animation: blink 1.4s steps(1) infinite }
+.taskbar { position: absolute; display: flex; gap: 20px; height: 47px; bottom: 0; left: 0; right: 0; z-index: 80;
+  background: url('/local/ui/Footer.png') center / 100% 100%; align-items: center; padding: 2px 6px 0; font-size: 22px }
+.start,.date { width: 138px; height: 32px; padding-left: 30px; position: relative; line-height: 30px; flex: none }
+.start { background: url('/local/ui/button_start.png') center / 100% 100% }
+.date { background: url('/local/ui/button_day.png') center / 100% 100% }
+.start:active,.date:active,.tasks button:active,.tasks button.front { box-shadow: inset 2px 2px #8e62df, inset -2px -2px white }
+.date img { position: absolute; left: 7px; top: 5px; width: 22px }
+.tray,.tasks { display: flex; gap: 10px; align-items: center }
+.tray button { position: relative }
+.tray img { width: 24px; height: 24px }
+.tray button:hover { filter: brightness(1.3) }
+.tray i { position: absolute; top: -6px; right: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ff3261 }
+.tasks { flex: 1; gap: 5px; min-width: 0 }
+.tasks button { display: flex; align-items: center; gap: 6px; width: 198px; height: 32px; padding: 0 8px; min-width: 0;
+  background: #f6e1fa; box-shadow: inset -2px -2px #8e62df, inset 2px 2px white; font-size: 20px }
+.tasks button.front { background: #eccaf4 }
+.tasks button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tasks img { display: none }
+.start-menu img { width: 22px; height: 22px }
+.start-menu { position: absolute; left: 4px; bottom: 43px; width: 270px; background: #f5dafa; border: 2px solid var(--ink);
+  display: flex; flex-direction: column; padding: 5px; box-shadow: inset 3px 3px #fff, 4px 4px var(--ink) }
+.start-menu > div { padding: 10px; background: var(--ink); color: #fff; letter-spacing: 2px }
+.start-menu button { display: flex; align-items: center; gap: 15px; padding: 10px 14px }
+.start-menu button:hover { color: white; background: #9f5deb }
+.tutorial { position: absolute; bottom: 78px; left: 240px; width: 440px; z-index: 40; animation: pop .15s ease-in; font-size: 22px }
+.tutorial > div { position: relative; background: #f0d0f1; border: 4px solid var(--ink); padding: 20px; line-height: 1.45; white-space: pre-line;
+  box-shadow: 4px 4px var(--ink); border-radius: 14px; text-align: left }
+.tutorial > div::after { position: absolute; content: ''; background: #f0d0f1; right: 52px; bottom: -17px; width: 24px; height: 24px;
+  transform: rotate(45deg); border-bottom: 4px solid var(--ink); border-right: 4px solid var(--ink); box-shadow: 5px 0 var(--ink) }
+.tutorial img { margin: 22px 5px 0 auto; width: 100px; height: 100px }
+.notification { position: absolute; z-index: 60; right: 18px; bottom: 61px; width: 316px;
+  display: grid; gap: 10px; text-align: left; font-size: 22px }
+.notification > span { display: flex; align-items: center; gap: 9px; min-width: 0; background: #d7f1ff; padding: 10px;
+  box-shadow: 3px 3px var(--ink); animation: pop .16s ease-out }
+.notification img { width: 28px; height: 28px }
+.notification span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.notification:hover > span { background: #fff0fe }
+.calendar { height: 100%; display: grid; align-content: center; gap: 44px; padding: 0 58px; background: #fffaff }
+.calendar section > div:first-child { display: flex; align-items: center; gap: 14px; height: 60px; font-size: 30px }
+.calendar section img { width: 48px; height: 48px }
+.calendar section .retro { margin-left: auto }
+.save-days { display: grid; grid-template-columns: repeat(15,1fr); gap: 6px; margin-top: 10px }
+.save-days button { height: 68px; display: grid; place-content: center; line-height: 1.1; font-size: 26px;
+  border: 2px solid var(--ink); background: #f6dafa; box-shadow: inset 3px 3px white, inset -3px -3px #d693df }
+.save-days small { font-size: 18px }
+.save-days .today { background: var(--aqua) }
+.save-days button:disabled { color: #ba9bcb; background: #f2e7f9; border-color: #dbbaea; box-shadow: none }
+.save-days button:enabled:hover { color: white; background: var(--ink) }
+.login { background: url('/local/ui/login.png') center center no-repeat; position: absolute; inset: 0 }
+.login input { background: white; text-align: center; position: absolute; top: 220px; left: calc(50% - 134px); width: 268px; height: 42px;
+  font-size: 26px; border: 0; outline: 0 }
+.login input::placeholder { font-size: 22px; color: #b99bc6 }
+.login button { position: absolute; top: 290px; left: calc(50% - 100px) }
+.login .badge { right: -6px; top: -6px }
+.wrong { position: absolute; width: 100%; text-align: center; top: 330px; font-size: 20px; color: #dd2370 }
+.webcam, .camera, .character { width: 100%; height: 100%; display: block }
+.camera { position: relative; overflow: hidden; background-size: 100% 100%; background-repeat: no-repeat }
+.pat-help { position: absolute; top: 32px; right: 24px; width: 184px; padding: 13px 8px; font-size: 22px;
+  background: #efcdf0; border: 2px solid; border-radius: 8px; pointer-events: none }
+.pat-help span { display: block; color: #f5479c; letter-spacing: 6px }
+.pat-help::after { content: ''; position: absolute; top: 28px; left: -12px; height: 19px; width: 19px;
+  background: #efcdf0; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg) }
+.sleep-fade { position: absolute; inset: 0; z-index: 150; background: #10091a; animation: sleep ease-in-out forwards }
+@keyframes sleep { 0%,35%,100% { opacity: 0 } 55%,90% { opacity: 1 } }
+.pat { position: absolute; width: 56px; top: 25%; left: 60%; animation: rise 1.7s ease-out forwards }
+@keyframes rise { to { transform: translateY(-100px); opacity: 0 } }
+.jine { --ame: #cce4fc; --p: #c7f326; display: flex; height: 100%; flex-direction: column; background: url('/local/ui/JINEBG.png') center / cover }
+.history { flex: 1; padding: 6px 16px 9px 20px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text }
+.history::-webkit-scrollbar { width: 18px }
+.history::-webkit-scrollbar-track { background: var(--ame); box-shadow: none }
+.history::-webkit-scrollbar-thumb { background: #ec92e9; border: 0 }
+.timestamp { margin: 0 auto 20px; padding: 1px 60px; width: fit-content; border-radius: 20px; background: var(--ame); font-size: 17px }
+.msg { display: flex; flex-wrap: nowrap; align-items: flex-start; margin: 23px 0; gap: 8px }
+.msg:last-child { animation: appear .12s linear }
+.avatar { width: 50px; height: 50px; flex: none }
+.bubble,.reply { display: block; padding: 6px 14px; background: var(--ame); border-radius: 10px; position: relative; font-size: 24px;
+  line-height: 1.32; white-space: pre-line; max-width: 450px; overflow-wrap: anywhere; text-align: left }
+.bubble::before,.reply::before { content: ''; position: absolute; top: 8px; left: -9px; border-width: 0 15px 14px 0; border-style: solid;
+  border-color: transparent var(--ame) transparent transparent }
+.msg.self { justify-content: flex-end }
+.self .bubble,.reply { background: var(--p) }
+.self .bubble::before,.reply::before { left: auto; right: -9px; border-width: 0 0 14px 15px; border-color: transparent transparent transparent var(--p) }
+.read { margin-top: auto; font-size: 17px; color: #7647ae }
+.sticker { width: 112px; height: 112px; object-fit: contain }
+.replies { height: 248px; flex: none; background: #b692d2a6; display: flex; flex-direction: column;
+  gap: 4px; align-items: flex-end; padding: 2px 10px 8px; overflow-y: auto; overflow-x: hidden }
+.replies::-webkit-scrollbar { width: 9px }
+.reply { flex: none; min-height: 39px; font-size: 20px; padding: 5px 14px; max-width: 510px }
+.reply:hover { filter: brightness(1.09) }
+.replies.many { height: 276px }
+.replies.many .reply { padding: 4px 10px; min-height: 36px }
+.replies .retro,.passive { margin: auto }
+.typing { width: 100%; display: flex; padding: 20px 20px; justify-content: space-between; color: #7343a6; font-size: 20px }
+.passive { color: #e6c9f4 }
+.dots { animation: blink 1s steps(2) infinite }
+.replies.stickers { display: grid; grid-template-columns: repeat(4,112px); justify-content: center; gap: 8px 10px; padding-top: 8px; scrollbar-width: none }
+.stickers button { display: grid; place-items: center; width: 112px; height: 112px; opacity: .55 }
+.stickers img { width: 112px; height: 112px }
+.stickers button:hover, .stickers button:focus-visible { opacity: 1 }
+.tutorial.jine-help { left: 55px; bottom: 119px; width: 318px; font-size: 18px }
+.jine-help > div { padding: 10px 26px; border-width: 2px; border-radius: 10px; line-height: 1.3; box-shadow: none }
+.jine-help > div::after { right: 16px; bottom: -10px; width: 18px; height: 18px; border-width: 2px; box-shadow: none }
+.jine-help img { width: 112px; height: 104px; margin: 12px -94px 0 auto }
+.jine-help.tooltip_firstStamp { bottom: 263px; width: 380px }
+.jine-help.tooltip_firstStamp img { display: none }
+.travel { background: none; z-index: 150 }
+.skip-travel { position: absolute; inset: 0; z-index: 2 }
+.journey { position: absolute; left: -11px; top: -20px }
+.workspace:has(.travel .panel:not([hidden])) .app-camera { display: none }
+.dating { height: 100%; display: grid; grid-template-rows: 1fr 40px; gap: 10px; padding: 0 20px 20px; background: #fff }
+.dating .profiles { display: grid; place-items: center; overflow: hidden }
+.profiles img { grid-area: 1 / 1 }
+.profiles .swipe { animation: swipe-away ease-in-out forwards }
+.profiles .match { animation: match-rise ease-in-out forwards }
+.reduced .profiles .match { display: none }
+@keyframes swipe-away { to { transform: translateX(-1920px) } }
+@keyframes match-rise { to { transform: translateY(-1080px) } }
+.dating .buttons { gap: 10px }
+.dating .retro,.forum .retro { position: relative }
+.dating .badge,.forum .badge { right: -4px; top: -4px }
+.forum,.search-results { display: flex; flex-direction: column; height: 100%; min-height: 0 }
+.forum { background: #efefef; padding: 20px; gap: 16px }
+.compose { display: grid; justify-items: center; gap: 16px; border-top: 2px solid #bfbfbf; padding-top: 16px }
+.compose textarea,.thread .submitted p { font: 18px/1.15 PixelMplus,Zpix,monospace; white-space: pre }
+.compose textarea { width: calc(100% - 160px); height: 100px; border: 2px solid #aaa; color: #27242c; resize: none; padding: 4px }
+.thread,.search-feed { flex: 1; overflow-y: auto; user-select: text }
+.thread { color: #27242c; font-size: 22px; padding: 5px 10px; white-space: pre-line }
+.thread h2 { color: #dc191a; font-size: 28px; margin-bottom: 24px }
+.thread b { color: #087a42; font-weight: normal; font-size: 20px }
+.thread p { padding: 7px 24px 26px; line-height: 1.5; overflow-wrap: anywhere }
+.search-results { position: relative; background: white; padding: 18px 16px 8px }
+.search-glass { position: absolute; width: 64px; height: 64px; top: calc(50% - 32px); left: calc(50% - 32px);
+  animation: search steps(1, end) both }
+@keyframes search {
+  0% { transform: translate(4px,4px) }
+  20% { transform: translate(-4px,-4px) }
+  40% { transform: translate(4px,-4px) }
+  60% { transform: translate(-4px,4px) }
+  80%,100% { transform: none }
+}
+.social { height: 100%; background: #f1edfe; padding: 2px 8px 0 }
+.timeline { background: white; overflow-y: auto; height: 100%; user-select: text }
+.timeline article { width: 706px; max-width: 100%; margin: 0 auto; padding: 24px 0; border-bottom: 2px solid #d7cfdf }
+.timeline .post-title { height: 24px; min-height: 0; align-items: flex-start; font-size: 20px }
+.timeline small { display: block; font-size: 19px; margin: 14px 0 0 63px; color: #936fca }
+.timeline .reply-post { align-items: flex-start; margin: 14px 0 0 24px; border: 0; padding: 10px; gap: 14px }
+.timeline .reply-post img { width: 51px }
+.timeline .reply-post img:first-child { width: 25px }
+.attached { display: block; max-width: 100%; margin-top: 10px; border: 2px solid #d9b0f4; background: white; overflow: hidden }
+.attached img { width: 100%; height: auto; max-height: 314px; object-fit: contain }
+.attached:hover { border-color: var(--ink) }
+.timeline .attached { margin-left: 63px; width: min(90%, 596px) }
+.outcome .attached img { max-height: 168px }
+.picture { border: 3px solid var(--ink); background: #fdf9ff; padding: 6px; image-rendering: pixelated; cursor: zoom-out }
+.picture::backdrop { background: #1a0a3ebf }
+.picture img { max-width: 86vw; max-height: 84vh; object-fit: contain }
+.picture span { position: absolute; right: 6px; top: 6px; color: var(--ink); background: white; line-height: 1; padding: 3px }
+.search-title { display: flex; align-items: center; height: 52px; padding: 0 15px; color: #db66d8;
+  border: 2px solid transparent; border-image: url('/local/ui/BaseButtonPressed.png') 2 fill }
+.search-feed .reply-post { align-items: flex-start; gap: 9px; padding: 13px 4px }
+.search-feed .reply-post img { width: 51px }
+.post-title,.reactions,.reactions span,.reply-post { display: flex; align-items: center; gap: 12px }
+.post-title { font-size: 22px }
+.post-title img { width: 51px; height: 51px }
+article p { margin: 10px 0 0 63px; line-height: 1.5; font-size: 23px; white-space: pre-line; overflow-wrap: anywhere }
+.reactions { padding: 16px 20px 0 60px; font-size: 20px; gap: 80px; color: #8c6fd0 }
+.reply-post { padding: 18px; border-bottom: 2px solid #eee2fa; font-size: 22px; white-space: pre-line }
+.reply-post img { width: 42px }
+.empty { padding: 45px; text-align: center; color: #b18ccd }
+.workspace:has(.result) :is(.app-status, .app-search, .app-social) { visibility: hidden }
+.result { z-index: 150; background: #45137712 }
+.result-summary { position: absolute; right: 10px; top: 406px; width: 368px; max-height: 596px; overflow-y: auto;
+  text-align: center; background: #fff8ff; border: 2px solid var(--ink); box-shadow: 4px 4px #8160e0;
+  padding: 15px 10px; z-index: 3 }
+.result-summary h2 { font-size: 23px; margin-bottom: 14px }
+.result:has(.search-results) .result-summary { top: 636px; max-height: 374px }
+.new-topic { margin: 12px auto; padding: 10px; background: #ccedff; font-size: 22px }
+.new-topic img { display: inline-block; width: 25px; vertical-align: middle; margin-right: 6px }
+.new-topic div { font-size: 20px; margin-top: 5px }
+.outcome { overflow-y: auto; padding: 16px; background: #f4e6fa }
+.outcome article { background: white; padding: 12px 16px; margin-bottom: 12px }
+.outcome p { font-size: 22px; margin-left: 0 }
+.next-day { position: absolute; inset: 0; background: #140d2e; color: #fadffb; display: flex; align-items: center;
+  justify-content: center; gap: 48px; font-size: 80px; width: 100%; z-index: 100 }
+.next-day span { text-shadow: 5px 5px #843cd2; animation: appear .7s ease-out }
+.next-day b { color: var(--aqua); animation: blink .5s steps(2) infinite }
+.ending { position: absolute; inset: 0; z-index: 100; background: #0000ff; color: white; cursor: var(--hand), pointer;
+  white-space: pre-line; font: 40px/1.18 PixelMplus, Zpix, monospace }
+.ending > * { position: absolute; left: 240px }
+.ending .end-blocks { left: 400px; top: 72px; bottom: auto; gap: 12px; transform: none }
+.end-label { top: 69px }
+.end-heading { height: 80px; width: auto; top: 159px }
+.ending h2 { font-size: 80px; top: 263px; max-width: 1440px; white-space: nowrap }
+.end-credits { top: 396px }
+.ending .retro { left: auto; right: 187px; bottom: 138px; width: 713px; font: inherit; color: inherit; min-height: 0;
+  padding: 0; border: 0; text-align: left; white-space: pre-line; background: none; box-shadow: none }
+

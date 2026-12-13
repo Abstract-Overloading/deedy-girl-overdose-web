@@ -1,0 +1,22 @@
+.album,.album-folders,.zip-grid { background: #fff9ff; height: 100%; overflow-y: auto }
+.album { display: flex; flex-direction: column; align-items: start; gap: 8px; padding: 14px 20px }
+.album-back { display: flex; align-items: center; gap: 15px; height: 54px }
+.album-back img { width: 48px }
+.album-folders,.album-entries,.zip-grid { display: grid; justify-content: center }
+.album-folders { padding: 64px; gap: 60px 128px; grid-template-columns: repeat(7,64px); grid-auto-rows: 64px }
+.album-folders button,.zip-grid button { position: relative; display: grid; justify-items: center; font-size: 20px }
+.album-folders span { width: max-content; position: absolute; top: 64px; padding: 0 6px }
+:is(.album-back,.album-folders button,.zip-grid button):not(:disabled):hover { background: var(--ink); color: white }
+.album-folders button:not(:disabled):hover span { background: var(--ink) }
+.album-folders button:disabled,.zip-grid button:disabled { opacity: .42 }
+.album-entries { flex: 1; overflow-y: auto; min-height: 0; width: 100%; grid-template-columns: repeat(4,284px);
+  grid-auto-rows: 240px; gap: 40px; padding-top: 16px }
+.album-entries > div { display: grid; justify-items: center; grid-template-rows: 160px 50px; align-items: center }
+.album-entries .attached { width: 280px; height: 155px; margin: 0 }
+.album-entries .attached img { width: 100%; height: 100%; object-fit: contain }
+.album-entries span { overflow-wrap: anywhere; font-size: 21px; text-align: center }
+.album-entries .unseen { width: 64px; opacity: .5 }
+.zip-grid { grid-template-columns: repeat(15, 64px); gap: 4px 12px; padding: 6px }
+.zip-grid img { width: 60px }
+.bonus .retro { align-self: flex-end }
+

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+local-content/
+.venv/
+.playwright/
+test-results/
+playwright-report/
+*.zip
+NEEDY GIRL OVERDOSE/
+Windose_Data/
+*.log
+*.tsbuildinfo
+*.es3
+__pycache__/
+.env*

@@ -1,0 +1,134 @@
+@font-face { font-family: Dinkie7; src: url('/local/DinkieBitmap-7px.ttf') format('truetype'); font-display: swap }
+.digits { display: inline-flex; align-items: center; height: 1em; line-height: 1; vertical-align: bottom; color: transparent; position: relative }
+.digits svg { position: absolute; height: 100%; width: auto; right: 0; color: var(--digit-color, var(--ink)) }
+.digits { font-family: monospace; letter-spacing: .4em; font-weight: normal }
+.status { height: 100%; display: grid; grid-template-rows: repeat(4, 1fr); background: #fcf0fd; padding: 11px 8px 4px }
+.stat { position: relative; display: flex; align-items: center; gap: 12px; min-height: 0 }
+.stat > img { width: 48px; height: 40px }
+.stat-value { font-size: 0; line-height: 1; white-space: nowrap }
+.stat-value > span { display: block; font: 16px/1 Dinkie7,Zpix,sans-serif; color: #5cb3df; margin-bottom: 3px }
+.stat-value strong { display: inline-block; width: 72px; text-align: right; font-size: 24px }
+.stat-value small { font-size: 16px; --digit-color: #999 }
+.followers .stat-value strong { width: auto; font-size: 40px }
+.meter { position: absolute; right: 2px; width: 132px; height: 56px; background: #dbbeed }
+.meter i { position: absolute; right: 0; width: 3.34%; bottom: 0; background: #5cb3df }
+.meter svg { width: 96.67%; height: 100%; fill: #5cb3df }
+.stat-tip { display: none; position: absolute; left: 144px; width: 256px; height: 48px; padding: 0 4px 0 18px;
+  font-size: 20px; background: url('/local/ui/hitokoto.png') center/100% 100%; align-items: center }
+.stat-tip .digits { font-size: 24px }
+.status:hover .stat-tip, .stat-tip.diff { display: flex }
+.stat-tip.diff { animation: tip-in .2s steps(5) }
+@keyframes tip-in { from { transform: translateX(-36px) } }
+.stat.danger strong { --digit-color: #e75252; animation: wobble .2s steps(3) infinite }
+@keyframes wobble { 25% { transform: translate(-2px,1px) } 75% { transform: translate(2px,-1px) } }
+.result .followers strong { font-size: 32px }
+.actions { height: 100%; position: relative; background: #fcfcfc }
+.actions.stream { padding-top: 22px; background: #faf6ff }
+.stream .action-list { display: grid; grid-template-rows: repeat(6, 60px); grid-template-columns: repeat(2, 440px);
+  grid-auto-flow: column; gap: 24px; justify-content: center }
+.topic { display: flex; flex-direction: column; text-align: left; justify-content: center; height: 60px;
+  width: 440px; padding: 0 11px; background: center / 100% 100% no-repeat; line-height: 1.18 }
+.topic small { font-size: 18px }
+.topic > span { font-size: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.stream .unknown { color: #e4ddef }
+.stream .action-list button { position: relative }
+.stream .action-list button:disabled { opacity: .3 }
+.stream .action-list button:hover:not(:disabled) { transform: scale(1.08); z-index: 1 }
+.stream nav { display: flex; width: 924px; height: 76px; align-items: center; gap: 10px; margin: auto }
+.stream nav button:first-child { margin-right: auto }
+.stream nav button:last-child { margin-left: auto }
+.stream nav button:hover { filter: brightness(1.2) }
+.detail { text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; height: 100% }
+.detail p { max-width: 80%; color: #9062c9; font-size: 22px; white-space: pre-line }
+.detail .reselect { font-size: 22px; width: 200px; height: 40px; background: #fff; border: 2px solid }
+.detail .reselect:hover { background: #ffdcf5 }
+.group-heading { position: absolute; top: 10px; left: 5px; right: 0; height: 96px;
+  display: flex; align-items: center; gap: 16px; font-size: 24px }
+.group-heading::before { content: ''; position: absolute; height: 2px; background: #dcdcdc; left: 48px; right: 0; top: 59px }
+.group-heading img { width: 96px; padding: 16px; position: relative; border-radius: 50%; background: #f3c9ee }
+:is(.play,.sleep) .action-list { position: absolute; display: grid; grid-template-columns: repeat(3,150px); left: 79px; top: 108px }
+:is(.play,.sleep) .action-list button { height: 100px; position: relative; display: grid; justify-items: center; font-size: 20px; gap: 5px }
+.action-icon { width: 64px; height: 64px }
+:is(.play,.sleep) .action-list button:disabled { opacity: .22 }
+:is(.play,.sleep) button:is(:hover,:focus-visible):enabled span, .place:is(:hover,:focus-visible) span { background: var(--ink); color: white }
+:is(.play,.sleep) .badge { right: 25px; top: -8px }
+.actions.net { background: #fd9cdb url('/local/ui/internet_base.png') left bottom repeat }
+.internet-heading { position: absolute; left: 50%; top: 45px; transform: translateX(-50%); width: 228px }
+.internet-heading i { position: absolute; top: -25px; width: 98px; height: 98px;
+  background: url('/local/ui/internet_sparkle_000.png') center/100% 100%; animation: sparkle 1s steps(1) infinite }
+.internet-heading i:first-of-type { left: -121px }
+.internet-heading i:last-of-type { right: -111px; animation-delay: -.4s }
+@keyframes sparkle {
+  0% { background-image: url('/local/ui/internet_sparkle_000.png') }
+  10% { background-image: url('/local/ui/internet_sparkle_001.png') }
+  20% { background-image: url('/local/ui/internet_sparkle_002.png') }
+  30% { background-image: url('/local/ui/internet_sparkle_003.png') }
+  40% { background-image: url('/local/ui/internet_sparkle_004.png') }
+  50% { background-image: url('/local/ui/internet_sparkle_005.png') }
+  60% { background-image: url('/local/ui/internet_sparkle_006.png') }
+  70% { background-image: url('/local/ui/internet_sparkle_007.png') }
+  80% { background-image: url('/local/ui/internet_sparkle_008.png') }
+  90% { background-image: url('/local/ui/internet_sparkle_009.png') }
+}
+.net .action-list { position: absolute; top: 144px; left: 36px; width: 504px; display: grid; grid-auto-rows: 78px }
+.net .action-list button { --indent: 50px; position: relative; text-align: right; font-size: 24px; margin-right: 64px }
+.net .action-list button:nth-child(even) { --indent: 89px }
+.net button::before { position: absolute; content: ''; left: calc(var(--indent) + 50px); right: 0; bottom: 24px; height: 2px; background: #b5529a }
+.net .action-icon { position: absolute; left: var(--indent); top: 6px }
+.net .badge { left: calc(var(--indent) + 50px); top: 0 }
+.net button:hover span,.net button:focus-visible span { color: #fff; background: #e151b9 }
+.net button:hover .action-icon { transform: translateY(-4px) }
+.map { width: 100%; height: 100%; position: relative; background: url('/local/ui/odekake_map_base.png') center/100% 100% }
+.place,.place > * { position: absolute; transform: translate(-50%, -50%) }
+.place .symbol { transform: translate(-50%, -50%) scale(2) }
+.place .pin { width: 26px; height: 38px }
+.place span { white-space: nowrap; font-size: 19px; line-height: 22px }
+.place .left { transform: translate(0,-50%) }
+.place .right { transform: translate(-100%,-50%) }
+.place:is(:hover,:focus-visible) { z-index: 1 }
+.place:is(:hover,:focus-visible) .pin { margin-top: -5px }
+.place .badge { right: auto }
+.medicine { height: 100%; display: grid; grid-template-columns: 360px 1fr; background: #fcf7fd }
+.medicine-box { position: relative; display: flex; align-items: center; justify-content: center; padding-bottom: 44px }
+.medicine .retro { position: absolute; left: 30px; bottom: 13px; width: 300px; height: 54px }
+.pack { position: relative }
+.pack .badge { top: calc(50% - 15px); right: calc(50% - 15px) }
+.pack .bottle { position: absolute; inset: 0 }
+.pack .tablet { position: absolute; transform: translate(-50%,-50%) }
+.pack:hover { filter: brightness(1.06) }
+.pack:active { transform: translateY(3px) }
+.medicine dl { margin: 8px 14px 6px 0; display: flex; flex-direction: column; justify-content: space-between; overflow: auto }
+.medicine dt { color: #f875b0; font-size: 16px }
+.medicine dd { margin: 11px 0 4px; font-size: 19px; white-space: pre-line; line-height: 1.15 }
+.skip-night { z-index: 250 }
+.action-preview,.idea-balloon { position: absolute; pointer-events: none; z-index: 87 }
+.action-preview { width: 600px; height: 820px; top: 80px; padding: 53px 40px 40px; background: #ceecfff0;
+  box-shadow: 4px 4px #7358d5; font-size: 20px }
+.action-preview.right { right: 12px }
+.action-preview.left { left: 12px }
+.action-preview h2 { font-size: 40px }
+.action-preview p { margin: 24px 0 36px; white-space: pre-line }
+.preview-stat { height: 53px; display: grid; grid-template-columns: 55px 193px 70px 32px 1fr; align-items: center }
+.preview-stat .delta { position: relative; font-size: 24px; padding-top: 11px }
+.preview-stat .delta i { position: absolute; left: 0; top: -2px }
+.action-preview i { color: #478dff; height: 16px }
+.action-preview i svg, .action-preview b svg { height: 100%; width: auto; display: block }
+.preview-stat b { color: #afa1e2; height: 24px; padding-top: 2px }
+.preview-stat strong { font-size: 40px; line-height: 1 }
+.preview-factor { display: grid; align-items: center; grid-template-columns: 248px 1fr; line-height: 35px }
+.preview-factor b { font-weight: normal; font-size: 24px }
+.forecast-followers { margin-bottom: 10px }
+.forecast-followers > :first-child { font-size: 24px }
+.preview-bonus h3 { margin: 10px 0 5px; font-size: 21px; color: #794591 }
+.preview-time { position: absolute; left: 40px; right: 40px; bottom: 35px; display: flex; justify-content: space-between; align-items: center; font-size: 40px; padding-bottom: 23px }
+.preview-time b { height: 32px }
+.preview-time small { position: absolute; bottom: 0; font-size: 20px; text-align: center; width: 100% }
+.idea-balloon { width: 186px; padding: 7px 12px 10px; background: #efd0f0; border: 2px solid var(--ink); border-radius: 10px; font-size: 19px }
+.idea-balloon.info { width: max-content; max-width: 360px }
+.idea-balloon div { display: flex; align-items: center; gap: 8px; margin-bottom: 2px }
+.idea-balloon img { width: 28px }
+.idea-balloon::after { content: ''; position: absolute; bottom: -13px; left: 20px; width: 20px; height: 20px; background: #efd0f0;
+  border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: skewY(-45deg) }
+.idea-balloon.flip::after { left: auto; right: 18px }
+.idea-balloon.below::after { bottom: auto; top: -13px; transform: rotate(180deg) skewY(-45deg) }
+

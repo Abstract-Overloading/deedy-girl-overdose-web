@@ -1,0 +1,96 @@
+.offline-hint { position: absolute; right: 88px; bottom: 172px; color: var(--ink) }
+.offline-hint img { width: 86px; margin: auto }
+.write-letter { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr auto;
+  grid-template-rows: minmax(0,1fr) auto; align-items: center; gap: 8px }
+.write-letter textarea { width: 100%; height: 100%; resize: none; background: var(--p); border: 2px solid;
+  font: inherit; color: var(--ink); padding: 10px; grid-column: span 2 }
+.write-letter .retro { min-height: 36px; font-size: 21px }
+.memory { display: grid; grid-template-columns: 630px 1fr; grid-template-rows: minmax(0,1fr) auto;
+  padding: 28px; gap: 18px; height: 100%; background: var(--paper) }
+.memory .camera { height: 400px; border: 2px solid }
+.memory p { font-size: 26px; margin-top: 12px }
+.memory-actions { display: flex; gap: 10px; margin-bottom: 18px }
+.memory-actions span { padding: 10px 16px; background: var(--lilac) }
+.memory .retro { grid-column: 1 / -1; justify-self: center }
+.interlude,.omen { position: absolute; inset: 0; background: #160f24ed }
+.interlude .outcome,.final-story .outcome { height: 100% }
+.interlude > .retro,.final-story > .retro { position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: 5 }
+.final-story { z-index: 200; background: #1907248a }
+.final-story .reply-post { background: white; border-bottom: 2px solid var(--lilac) }
+.private-feed .pane { display: grid; place-items: center; background: url('/local/ui/result_bg_tile.png') }
+.private-feed .notification { right: 20px; bottom: 18px; width: max-content }
+.private-feed .notification > span { flex-direction: row; white-space: nowrap }
+.private-feed .pane > .outcome { width: 820px; max-height: 100% }
+.private-feed .reply-post { background: white; border-bottom: 2px solid var(--lilac); padding: 12px }
+.private-page { width: 638px }
+.private-page > .post-title { min-height: 94px; gap: 10px }
+.private-page > .post-title .retro { width: 258px; margin-left: auto }
+.private-page > :last-child { height: 650px; background: white }
+.private-page .outcome article { border-bottom: 2px solid var(--lilac); animation: appear linear both }
+.private-page .outcome p { margin-left: 63px; overflow-wrap: anywhere }
+.follower-list { padding-top: 28px }
+.follower-list h2 { text-align: center; width: 368px; margin: auto; padding-bottom: 12px;
+  font-size: 28px; border-bottom: 2px solid var(--ink) }
+.follower-list button { width: 406px; margin: 30px auto; padding: 24px 20px }
+.follower-list button:enabled { background: var(--lilac); border: 2px solid var(--ink); animation: pulse-follower 1s ease-in-out infinite alternate }
+.follower-list button:enabled:hover { background: var(--aqua) }
+@keyframes pulse-follower { from { border-color: transparent; background: transparent } }
+.blocked { text-align: center; white-space: pre-line; padding-top: 174px }
+.last-posts .retro,.closed-feed .retro { position: absolute; right: 44px; bottom: 36px }
+.closed-feed .blocked { width: 712px; min-height: 498px; padding: 133px 48px 64px; background: white; font-size: 26px }
+.last-posts .pane > .outcome { height: 970px }
+.years { z-index: 220; font: 108px PixelMplus, monospace; letter-spacing: 8px }
+.years span { animation: none }
+.blocked h2 { font-size: 33px; margin-bottom: 70px }
+.love-messages { position: absolute; inset: 0; pointer-events: none; z-index: 140; color: #ff75e7; font-size: 38px }
+.love-messages span { position: absolute; width: 200px; text-align: center; animation: appear 1ms linear both }
+.poem { position: absolute; inset: 148px 100px 180px; color: white; text-align: center;
+  white-space: pre-line; font: 38px/1.6 Zpix, monospace; user-select: text }
+.poem b { display: block; margin-top: 48px; color: #ff5b82 }
+.promise,.close-omen { height: 100%; width: 100%; background: var(--paper); padding: 28px; overflow-wrap: anywhere }
+.promise img { margin: 0 auto 18px }
+.omen .camera { filter: invert(1) grayscale(.8) }
+.omen p { position: absolute; inset: 0; font-size: 48px; color: #fa2863; overflow: hidden; overflow-wrap: anywhere }
+.close-omen { line-height: 1.2; font-size: 23px; overflow-y: auto }
+.close-omen .retro { display: block; width: 140px; margin: 16px auto }
+.headlines { z-index: 185; background: #150728d9 }
+.headlines .outcome { height: 100% }
+.headlines .reply-post { align-items: flex-start; background: white; overflow-wrap: anywhere }
+.headlines .reply-post strong { display: block; color: var(--pink); margin-bottom: 7px }
+.headlines .reply-post .attached img { width: auto; max-width: 576px; max-height: 360px }
+.net-shut { background: #1e1239 }
+.final-photo { display: grid; place-items: center; background: #120928 }
+.final-photo img { width: 100% }
+:is(.grand,.net-shut) > .retro { position: absolute; bottom: 56px; right: 40px; z-index: 10 }
+.headline-controls { position: absolute; inset: auto 0 0; height: 50px; z-index: 20; display: flex; align-items: center;
+  gap: 5px; padding: 4px 10px; background: var(--lilac); border-top: 2px solid white }
+.headline-controls button:not(.retro) { width: 154px; background: var(--paper); border: 2px outset white }
+.headline-controls button[aria-pressed=true] { border-style: inset; background: var(--ink); color: white }
+.headline-controls .retro { margin-left: auto }
+.news-body { height: 100%; overflow-y: auto; padding: 24px; background: white; font-size: 26px; color: #272244;
+  white-space: pre-line; user-select: text; overflow-wrap: anywhere }
+.news-body h2 { margin-bottom: 20px; font-size: 36px; padding-bottom: 12px; border-bottom: 3px solid #9289a6 }
+.news-body p { margin: 0 0 18px }
+.wiki > img,.newspaper > img { float: right; width: 596px; margin-left: 24px; border: 2px solid #e8d8f6 }
+.newspaper h2 { color: #da295a; border-color: currentColor }
+.insta { display: grid; grid-template-columns: 596px 1fr; gap: 26px; font-size: 23px }
+.insta > img { width: 100% }
+.insta strong { display: flex; align-items: center; gap: 12px; padding-bottom: 14px;
+  color: var(--ink); border-bottom: 2px solid var(--lilac); margin-bottom: 20px }
+.insta strong img { width: 56px }
+.ranking > div { display: grid; align-items: center; gap: 24px; grid-template-columns: 50px 348px 1fr;
+  padding: 16px; border-bottom: 2px solid var(--lilac) }
+.ranking > div > img,.ranking .camera { width: 348px; height: 227px; object-fit: cover }
+.ranking b { font-size: 44px; color: var(--pink) }
+.hutaba { color: #623113; background: #fff9dc }
+.hutaba > div { display: flow-root; width: fit-content; min-width: 90%; margin-bottom: 14px; background: #f8dfc5; padding: 14px }
+.hutaba img { float: left; width: 596px; margin-right: 18px }
+.hutaba b { color: #008262 }
+.ideon-wait > .retro { position: absolute; top: 795px; right: 58px }
+.ideon-after { background: url('/local/ui/FHDbg.png') }
+.cosmos { background: #070025; overflow: hidden }
+.cosmos img { position: absolute; width: 242px; left: 0; bottom: 0 }
+.cosmos .sky,.cosmos .moon { transform: scaleX(-1) }
+.cosmos .moon { width: 194px; left: auto; right: 0; bottom: 607px }
+.cosmos .twinkle { width: 168px; left: 20px; bottom: 86px }
+.ending-rain { position: absolute; inset: 0; opacity: .718; z-index: 230; pointer-events: none }

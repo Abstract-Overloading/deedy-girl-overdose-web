@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef } from 'react'
 import type { Content } from './content'
 import type { Game, GameEvent } from './engine/game'
 import type { Options } from './sound'
@@ -20,19 +20,47 @@ export interface Session {
 export const Gameplay = createContext<Session>(null!)
 export const useGame = () => useContext(Gameplay)
 
-export function useTimer(ms: number | null, callback: () => void, key?: unknown) {
+// Spend time only while the page is visible. A caller can also retain the
+// unspent part of a cue while the player is choosing a comment.
+export function visibleTimeout(callback: () => void, ms: number) {
+  let remaining = ms
+  let started = 0
+  let timer: number | undefined
+  function pause() {
+    if (timer === undefined) return
+    clearTimeout(timer)
+    remaining = Math.max(0, remaining - (performance.now() - started))
+    timer = undefined
+  }
+  function sync() {
+    if (document.hidden) return pause()
+    if (timer !== undefined) return
+    started = performance.now()
+    timer = window.setTimeout(() => {
+      document.removeEventListener('visibilitychange', sync)
+      timer = undefined
+      remaining = 0
+      callback()
+    }, remaining)
+  }
+  document.addEventListener('visibilitychange', sync)
+  sync()
+  return () => {
+    document.removeEventListener('visibilitychange', sync)
+    pause()
+    return remaining
+  }
+}
+
+export function useTimer(ms: number | null, callback: () => void, key?: unknown, paused = false) {
   const run = useRef(callback)
   run.current = callback
-  const [hidden, setHidden] = useState(document.hidden)
+  const left = useRef(ms)
+  useEffect(() => { left.current = ms }, [ms, key])
   useEffect(() => {
-    const sync = () => setHidden(document.hidden)
-    document.addEventListener('visibilitychange', sync)
-    return () => document.removeEventListener('visibilitychange', sync)
-  }, [])
-  useEffect(() => {
-    if (hidden || ms === null) return
-    const id = window.setTimeout(() => run.current(), ms)
-    return () => clearTimeout(id)
-  }, [ms, hidden, key])
+    if (paused || left.current === null) return
+    const stop = visibleTimeout(() => run.current(), left.current)
+    return () => { left.current = stop() }
+  }, [ms, key, paused])
 }
 

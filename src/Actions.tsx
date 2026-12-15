@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { useEnv, useGame, useTimer } from './context'
 import { ui, validText, type Place } from './content'
 import { actionIds, canUse, format, keys, medicineSheets, streamSlots, type Group, type Stats } from './engine/rules'
+import { astraOpener, canDelegate } from './engine/astra'
+import { canSetAlarm } from './engine/shift'
 import { SearchResults } from './Network'
 import { ActionButton, icons, labels } from './ActionButton'
 import { Digits } from './PixelText'
@@ -101,6 +103,10 @@ export function Actions({ group, open }: { group: Group; open: (id: NetworkApp) 
       <i /><i />
     </div> : <div className="group-heading">
       <img src={ui('icon_desktop_' + shortcuts[group][1])} alt="" />{shortcuts[group][0]}
+      {group === 'sleep' && canDelegate(g, c.commands[ids.at(-1)!]) &&
+        <small className="astra-reminder">睡到明天可开启 24 小时秒回</small>}
+      {group === 'sleep' && canSetAlarm(g, c.commands[ids.at(-1)!]) &&
+        <small className="astra-reminder">睡到明天可设打卡闹钟</small>}
     </div>}
     <div className="action-list">
       {options.map(id => {
@@ -131,6 +137,7 @@ function StreamChooser({ ids }: { ids: string[] }) {
   const { content: c } = useEnv()
   const { g } = useGame()
   const [selection, select] = useState('')
+  const [draft, write] = useState(false)
   const [page, turn] = useState(0)
   const slots = streamSlots(g, c)
   const pages = Math.ceil(slots.length / 12)
@@ -139,10 +146,13 @@ function StreamChooser({ ids }: { ids: string[] }) {
     {current ? <div className="detail">
       <img src={ui('icon_desktop_youtube2')} alt="" />
       <TopicCard id={selection} />
-      <p>{validText(current.DescCn) && current.DescCn}</p>
+      {draft ? <p>开场白「{astraOpener}」</p> : <p>{validText(current.DescCn) && current.DescCn}</p>}
+      {canDelegate(g, current) && <button className="astra-option" aria-pressed={draft} onClick={() => write(!draft)}>
+        <i aria-hidden />{draft ? '已采用 Astra 的企划 · 撤销' : '让 Astra 写企划'}
+      </button>}
       <div className="buttons">
-        <button className="reselect" onClick={() => select('')}>{c.text.Reselect}</button>
-        <ActionButton className="retro" cmd={current}>{canUse(g, current) ? c.text.haisin_start_button : '晚上才能直播'}</ActionButton>
+        <button className="reselect" onClick={() => { select(''); write(false) }}>{c.text.Reselect}</button>
+        <ActionButton className="retro" cmd={current} delegate={draft}>{canUse(g, current) ? c.text.haisin_start_button : '晚上才能直播'}</ActionButton>
       </div>
     </div> : <>
       <div className="action-list">
@@ -212,7 +222,7 @@ export function Result() {
     {!!posts.length && <Panel title="Poketter" className="result-posts"
       width={feed.FirstWidth} height={feed.FirstHeight} x={718 + feed.FirstPosX - feed.FirstWidth / 2}
       y={520 - feed.FirstPosY - feed.FirstHeight / 2} onFocus={() => raise('posts')} z={front === 'posts' ? 2 : 1}>
-      <Social current={posts} />
+      <Social publishing />
     </Panel>}
     {search && <Panel title={c.text.Window_Egosa} width={results.FirstWidth} height={results.FirstHeight}
       x={718 + results.FirstPosX - results.FirstWidth / 2} y={520 - results.FirstPosY - results.FirstHeight / 2}

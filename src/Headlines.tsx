@@ -122,7 +122,7 @@ function Ideon() {
   return <div className="modal headlines ideon">
     {!shown && <Panel title="Poketter" width={768} height={904} y={24}>
       <div className="outcome" onWheel={() => pause(true)} onPointerDown={() => pause(true)}>
-        <PostCards posts={news.slice(0, count)} />
+        <PostCards posts={news.slice(0, count)} order="oldest-first" />
         {count === news.length && comments.map((row, i) => <div key={row.Id} className="reply-post">
           <img src={ui('icon_kusoripu' + (10 + i))} alt="" />{row.BodyCn}
         </div>)}

@@ -10,6 +10,8 @@ import { EndingScreen } from './Endings'
 import { effect } from './sound'
 import { lastPostIds } from './engine/game'
 import { lastPostEndings } from './engine/events'
+import { AstraReceipt } from './Astra'
+import { astraEnding } from './engine/astra'
 import './styles/scenes.css'
 
 function Memory() {
@@ -155,6 +157,7 @@ function LastPosts() {
   const ids = lastPostIds(g, c)
   const count = g.shownPosts ?? 1
   const [reading, pause] = useState(false)
+  const [skipped, skip] = useState(false)
   const complete = count >= ids.length
   const next = () => send({ type: 'advance' })
   const gap = pre || success || healthy ? 4400 : 2200
@@ -164,9 +167,13 @@ function LastPosts() {
   return <Modal>
     <Panel title="Poketter" className="private-feed last-posts" width={1436} height={1032} x={0} y={0}>
       <div className="outcome" onWheel={() => pause(true)} onPointerDown={() => pause(true)}>
-        <PostCards posts={ids.slice(0, count).reverse()} details={!pre && !success} />
+        <PostCards posts={ids.slice(0, count).reverse()} details={!pre && !success} order={skipped ? undefined : 'newest-first'} />
       </div>
-      <button className="retro" onClick={() => complete ? next() : send({ type: 'revealPost', all: true })}>
+      <button className="retro" onClick={() => {
+        if (complete) return next()
+        skip(true)
+        send({ type: 'revealPost', all: true })
+      }}>
         {!complete ? '显示全部' : pre ? '开始直播' : '继续'} ▶
       </button>
     </Panel>
@@ -286,6 +293,7 @@ export function Finale({ close }: { close: () => void }) {
     !!(posts.length || comments.length || forum)
   useTimer(show && !reading ? (forum ? 39600 : 18000) / options.speed : null, () => finish(true))
   useTimer(!done && ending === 'Ending_Kyouso' ? 18000 / options.speed : null, () => finish(true))
+  if (!done && ending === astraEnding.Id) return <AstraReceipt finish={() => finish(true)} />
   if (!done && ending === 'Ending_NetShut') return <div className="workspace final-story">
     <EndingFeed scene="NetShut" proceed={() => finish(true)} />
   </div>

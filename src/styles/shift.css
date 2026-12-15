@@ -1,0 +1,92 @@
+.shift-desk {
+  background: radial-gradient(#c6adea 1.5px,transparent 2px) 0 0 / 10px 10px,
+    linear-gradient(160deg,#fdd9f4 4%,#c3ebff 58%,#faf2ff);
+  --night: #302070; --accent: #f470bb; --lamp: #89fbce;
+}
+.shift-desk.midnight {
+  background: radial-gradient(#7755ab 1.5px,transparent 2px) 0 0 / 10px 10px,
+    linear-gradient(160deg,#292064,#4f3685 60%,#b56eb4);
+}
+.shift-strip,.shift-foot { position: absolute; left: 0; right: 0; display: flex; align-items: center;
+  color: white; background: var(--ink); height: 60px; padding: 0 44px; justify-content: space-between; font-size: 26px }
+.shift-strip { border-bottom: 6px solid var(--lamp) }
+.shift-foot { bottom: 0; background: var(--night); height: 44px; color: #ffc5f1; font-size: 20px; justify-content: center }
+.shift-desk .panel { filter: drop-shadow(6px 6px #4526794f) }
+.shift-camera-tag { position: absolute; top: 15px; left: 15px; color: white; background: #302070d9;
+  padding: 4px 12px; font: 22px/1.2 PixelMplus, monospace }
+.shift-desk.midnight .character { filter: saturate(.8) }
+.shift-desk.midnight .camera::after { content: ''; position: absolute; inset: 0; background: #5446b534 }
+.shift-clock { height: 100%; padding: 26px 30px; background: var(--night); color: #c3ccff;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px; box-shadow: inset 0 0 0 8px #241456 }
+.shift-clock > div,.shift-clock footer { display: flex; align-items: center; gap: 16px; font-size: 27px }
+.shift-clock img { width: 52px; height: 52px }
+.shift-clock span,.shift-clock em { margin-left: auto }
+.shift-clock em { color: #987edc; font-style: normal; font-size: 18px }
+.shift-clock time { text-align: center; color: #fffdfa; font: 154px/1.07 PixelMplus,monospace;
+  text-shadow: 0 7px #9460ca; letter-spacing: 7px; background: repeating-linear-gradient(transparent 0 5px,#12074833 6px 7px) }
+.shift-clock i { font-style: normal; color: #ff94d9; animation: shift-beat 1.5s steps(2) infinite }
+.shift-clock footer { border-top: 2px dashed #7764c8; padding: 19px 0 4px; color: white }
+.shift-clock footer b { width: 21px; height: 21px; border: 3px solid #c0c2d0; background: #7b7c8b; margin-left: 8px }
+.shift-clock b.on { background: var(--lamp); border-color: #c6fff2; box-shadow: 0 0 18px #4bfede; animation: shift-beat 1.2s steps(3) infinite }
+.shift-story { display: flex; flex-direction: column; height: 100%; padding: 34px 30px 32px; gap: 26px;
+  font-size: 28px; background: linear-gradient(#ffdcf39c,#cfceff61),url('/local/ui/FHDbg.png') center;
+  animation: appear .18s steps(4); overflow: auto }
+.shift-channel { background: var(--ink); color: white; padding: 7px 22px; font-size: 23px; align-self: center; margin-bottom: 8px }
+.shift-say { display: flex; align-items: flex-start; gap: 13px; animation: shift-message .22s steps(4) backwards }
+.shift-say:nth-child(3) { animation-delay: .28s }
+.shift-say:nth-child(4) { animation-delay: .55s }
+.shift-say img { width: 54px; height: 54px; border-radius: 50%; background: #fff1fa }
+.shift-say span { border-radius: 4px 14px 14px; background: #cee7fb; padding: 15px 18px; box-shadow: 0 4px #9685d568; line-height: 1.55 }
+.shift-say.mine { align-self: flex-end }
+.shift-say.mine span { background: #caf229; border-radius: 14px 4px 14px 14px }
+.shift-controls,.shift-replay { width: 100%; display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: auto }
+.shift-choice { min-width: 214px; padding: 15px 20px; background: #fff5ff; border: 3px solid; font-size: 27px;
+  box-shadow: inset 4px 4px white,inset -4px -4px #c7ade9,5px 5px #7555b9 }
+.shift-choice.primary { background: #b7f9eb; box-shadow: inset 4px 4px white,inset -4px -4px #62c5dc,5px 5px #7555b9 }
+.shift-controls [data-shift=inbox].primary { position: relative }
+.shift-controls [data-shift=inbox].primary::after { content: ''; position: absolute; top: -11px; right: -11px;
+  width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: #f72c69; box-shadow: 0 0 0 2px var(--ink) }
+.shift-choice:hover,.shift-choice:focus-visible { background: #ffe58b; box-shadow: inset 4px 4px #fff6d8,inset -4px -4px #ffab7d,5px 5px #7555b9 }
+.shift-choice:active { transform: translate(4px,4px); box-shadow: inset 4px 4px #cf8cce }
+.shift-replay { margin-top: 4px; border-top: 2px dashed #9471c9; padding-top: 14px; gap: 14px }
+.shift-replay button { min-width: 0; padding: 9px 15px; font-size: 22px }
+.shift-alarm,.shift-warning,.shift-source,.shift-ticket,.shift-badge,.shift-slip,.shift-rest {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 19px;
+  position: relative; background: #fffaff; border: 3px solid; padding: 26px; text-align: center; box-shadow: 6px 6px #b09cdf }
+.shift-alarm,.shift-warning { flex: 1; margin: 16px auto; width: 94%; max-height: 382px }
+.shift-alarm img { width: 124px; height: 104px; object-fit: contain; animation: shift-ring 2s steps(2) infinite }
+.shift-story strong { font-size: 39px; font-weight: normal }
+.shift-story small { font-size: 22px }
+.shift-warning { color: #c02162; background: #fff2f4; line-height: 1.55 }
+.shift-warning strong { font-size: 48px }
+.shift-warning b { font: 60px/70px PixelMplus; width: 74px; height: 74px; background: #da4275; color: white; border-radius: 50% }
+.shift-ticket,.shift-slip,.shift-badge { overflow: hidden; animation: shift-print .42s steps(10) }
+.shift-ticket { min-height: 420px; gap: 16px }
+.shift-ticket small,.shift-badge small { letter-spacing: 2px; color: #7655b9; border-bottom: 3px dashed #bda8df; padding-bottom: 14px; width: 100% }
+.shift-ticket img { width: 165px; height: 148px; object-fit: contain }
+.shift-story p { margin: 0 }
+.shift-seal { position: absolute; right: 36px; bottom: 42px; padding: 8px 15px; border: 8px double;
+  color: #c92366; font-size: 38px; transform: rotate(-12deg); animation: shift-stamp .2s .46s steps(4) backwards }
+.shift-seal.full,.shift-seal.onTime { color: #008268 }
+.shift-slip { align-items: stretch; gap: 0; padding: 19px 32px }
+.shift-slip > * { display: flex; align-items: center; justify-content: space-between; padding: 15px 0 }
+.shift-slip header { color: #b32676; font-size: 32px; border-bottom: 3px dashed #c6abdd }
+.shift-slip div:last-child { color: #ae225e; border-top: 3px dashed #c6abdd }
+.shift-slip b { font-weight: normal; padding-inline: 12px; background: #ffe6ee }
+.shift-source { gap: 14px; font-size: 24px; line-height: 1.5 }
+.shift-source strong { font-size: 33px }
+.shift-thread { background: #fff9ffea; border: 3px solid; padding: 20px 22px; display: grid; gap: 16px; box-shadow: 5px 5px #a58ad3 }
+.shift-thread > small { color: #7a4aa5 }
+.shift-thread .shift-choice { background: #caf229; min-width: 125px; padding: 8px 12px; justify-self: end }
+.shift-thread .shift-choice:hover,.shift-thread .shift-choice:focus-visible { background: #ffe58b }
+.shift-story .shift-prompt { text-align: center; font-size: 24px; margin: auto 0; color: #6030a1 }
+.shift-rest { font-size: 25px; background: #fff9d7 }
+.shift-rest img { width: 126px; height: 110px; object-fit: contain }
+.shift-badge { border-top: 15px solid #fc6fa3; gap: 13px }
+.shift-badge b { background: var(--night); color: #ffcfec; font-size: 29px; padding: 10px 15px; font-weight: normal }
+@keyframes shift-message { from { transform: translateY(12px); opacity: 0 } }
+@keyframes shift-beat { 50% { opacity: .58 } }
+@keyframes shift-ring { 3%,9% { transform: rotate(9deg) } 6%,12% { transform: rotate(-9deg) } 15% { transform: none } }
+@keyframes shift-print { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0) } }
+@keyframes shift-stamp { from { transform: scale(1.6) rotate(-22deg); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .shift-desk * { animation: none !important } }

@@ -3,8 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { loadContent, ui, type Content } from './content'
 import { Env, Gameplay } from './context'
 import { newGame, transition, type Game, type GameEvent } from './engine/game'
-import { broadcastMusic, mainLoopMusic } from './engine/broadcast'
-import { checkpoint, loadEndings, loadSaves, rememberEnding, rewind, storeSlot, type Saves } from './engine/save'
+import { broadcastMusic, initialPlayback, mainLoopMusic, openingSpeed } from './engine/broadcast'
+import { astraEnding } from './engine/astra'
+import { shiftEnding } from './engine/shift'
+import { bankFor, checkpoint, loadEndings, loadSaves, rememberEnding, rewind, storeSlot, type SaveBanks } from './engine/save'
 import { albumImages, rememberPictures } from './engine/album'
 import { configure, effect, music, readOptions, type Options } from './sound'
 import Boot from './Boot'
@@ -13,26 +15,34 @@ import './styles/base.css'
 import './styles/desktop.css'
 import './styles/live.css'
 
-interface State { game: Game | null; saves: Saves; returning: boolean; run: number; reward?: boolean; off?: boolean }
+interface State { game: Game | null; banks: SaveBanks; returning: boolean; run: number; reward?: boolean; off?: boolean }
 type Action = GameEvent | { type: 'title'; off?: boolean } | { type: 'rewind'; slot: number; day: number } | { type: 'start'; game: Game; fresh: boolean }
 
-function App({ content, saves, storageIssue }: { content: Content; saves: Saves; storageIssue: boolean }) {
+function App({ content, banks, storageIssue }: { content: Content; banks: SaveBanks; storageIssue: boolean }) {
+  const [options, update] = useState(readOptions)
+  const mode = bankFor(options.astraEnabled)
   function reduce(s: State, e: Action): State {
     if (e.type === 'title') return { ...s, game: null, returning: true, off: e.off,
       reward: s.game?.phase === 'ending' && s.game.ending !== 'Ending_Jisatu' }
+    const slots = s.banks[mode]
     if (e.type === 'rewind') {
-      const save = rewind(s.saves[e.slot], e.day)
-      return { ...s, game: save.latest, saves: { ...s.saves, [e.slot]: save }, run: s.run + 1 }
+      const save = rewind(slots[e.slot], e.day)
+      return { ...s, game: save.latest, banks: { ...s.banks, [mode]: { ...slots, [e.slot]: save } }, run: s.run + 1 }
     }
-    const game = e.type === 'start' ? e.game : s.game && transition(s.game, e, content)
+    let game = e.type === 'start' ? e.game : s.game && transition(s.game, e, content)
     if (!game || game === s.game) return s
-    const previous = e.type === 'start' && e.fresh ? undefined : s.saves[game.slot]
-    return { ...s, game, run: e.type === 'start' ? s.run + 1 : s.run, saves: { ...s.saves, [game.slot]: checkpoint(previous, game) } }
+    if (game.phase === 'live' && !game.playback && game.current !== 'Ending_Meta_haishin') {
+      const speed = openingSpeed(game.current, options.liveSpeed)
+      game = { ...game, playback: { ...initialPlayback, speed } }
+    }
+    const previous = e.type === 'start' && e.fresh ? undefined : slots[game.slot]
+    const updated = { ...slots, [game.slot]: checkpoint(previous, game) }
+    return { ...s, game, run: e.type === 'start' ? s.run + 1 : s.run, banks: { ...s.banks, [mode]: updated } }
   }
 
-  const [state, dispatch] = useReducer(reduce, { game: null, saves, returning: false, run: 0 })
+  const [state, dispatch] = useReducer(reduce, { game: null, banks, returning: false, run: 0 })
+  const saves = state.banks[mode]
   const [error, fail] = useState(storageIssue ? '浏览器存储不可用，暂时无法读写进度' : '')
-  const [options, update] = useState(readOptions)
   const fit = () => Math.min(window.innerWidth / 1920, window.innerHeight / 1080)
   const [available, resize] = useState(fit)
   const [full, setFull] = useState(!!document.fullscreenElement)
@@ -57,9 +67,9 @@ function App({ content, saves, storageIssue }: { content: Content; saves: Saves;
 
   useLayoutEffect(() => {
     if (g && !storageIssue) {
-      void storeSlot(state.saves[g.slot]).catch(() => fail('自动存档失败，请检查浏览器存储空间'))
+      void storeSlot(saves[g.slot]).catch(() => fail('自动存档失败，请检查浏览器存储空间'))
     }
-  }, [g, state.saves, storageIssue])
+  }, [g, saves, storageIssue])
 
   useEffect(() => {
     if (g?.phase === 'ending' || g?.phase === 'farewell') {
@@ -80,7 +90,10 @@ function App({ content, saves, storageIssue }: { content: Content; saves: Saves;
       const immediate = g.current === 'Ending_Meta_haishin' || g.current === 'haishin_horror_day4'
       const timer = window.setTimeout(() => music('bank', false), immediate ? 0 : 350)
       return () => clearTimeout(timer)
-    } else if (g.phase === 'years') music('')
+    } else if (g.phase === 'astra') music(g.astra === 'verify' ? 'event_kincho' : g.astra === 'human' ? 'event_emo' : 'event_happy')
+    else if (g.phase === 'shift') music(g.shift?.step === 'warning' || g.shift?.step === 'overtime'
+      ? 'event_kincho' : ['offer', 'ready', 'breakfast'].includes(g.shift!.step) ? 'event_emo' : 'event_happy')
+    else if (g.phase === 'years') music('')
     else if ((g.phase === 'lastPosts' || g.phase === 'closedFeed') && ['Ending_Bad', 'Ending_Healthy'].includes(g.ending))
       music(content.events[g.ending].music ?? '')
     else if (g.phase === 'lastPosts' || g.phase === 'closedFeed')
@@ -104,19 +117,24 @@ function App({ content, saves, storageIssue }: { content: Content; saves: Saves;
       const returning = g.phase === 'result' && g.current.startsWith('Odekake')
       music(mainLoopMusic(g.day, g.stats.followers, returning))
     }
-  }, [content, g?.phase, g?.scene, g?.ending, g?.current, g?.day, g?.stats.followers, g?.before.followers])
+  }, [content, g?.phase, g?.scene, g?.ending, g?.current, g?.day, g?.stats.followers, g?.before.followers, g?.astra, g?.shift?.step])
 
   function fullscreen() {
     const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
     void action.catch(() => fail('浏览器没有允许全屏'))
   }
   function send(event: GameEvent) {
-    if (event.type === 'advance' && g?.scene === 'Ending_Happy' && !g.pending.length) {
+    if (event.type === 'command' && event.id === 'OkusuriPsyche') {
+      dispatch({ ...event, movie: 1 + Math.floor(Math.random() * 32) })
+    } else if (event.type === 'advance' && g?.scene === 'Ending_Happy' && !g.pending.length) {
       const offlineRepeat = !navigator.onLine && loadEndings().has('Ending_Happy')
       dispatch({ ...event, offlineRepeat })
     } else if (event.type === 'proceed' && g?.stats.dark === 100) {
+      const original = loadEndings()
+      original.delete(astraEnding.Id)
+      original.delete(shiftEnding.Id)
       const rare = Math.floor(Math.random() * 100) === 66 ||
-        (loadEndings().size >= 16 && Math.floor(Math.random() * 20) === 6)
+        (original.size >= 16 && Math.floor(Math.random() * 20) === 6)
       dispatch({ ...event, rare })
     } else dispatch(event)
   }
@@ -131,11 +149,11 @@ function App({ content, saves, storageIssue }: { content: Content; saves: Saves;
   return <Env.Provider value={env}>
     <main className={'stage' + (options.reduced ? ' reduced' : '')} style={style}>
       {g ? <Gameplay.Provider value={{ g, send }}>
-        <Desktop key={state.run} saves={state.saves} toTitle={() => dispatch({ type: 'title' })}
+        <Desktop key={state.run} saves={saves} toTitle={() => dispatch({ type: 'title' })}
           shutdown={() => dispatch({ type: 'title', off: true })}
           onLoad={(slot, day) => day ? dispatch({ type: 'rewind', slot, day }) :
-            dispatch({ type: 'start', game: newGame(slot), fresh: true })} />
-      </Gameplay.Provider> : <Boot off={state.off} returning={state.returning} reward={state.reward} saves={state.saves}
+            dispatch({ type: 'start', game: newGame(slot, options.astraEnabled), fresh: true })} />
+      </Gameplay.Provider> : <Boot off={state.off} returning={state.returning} reward={state.reward} saves={saves}
         start={(game, fresh) => dispatch({ type: 'start', game, fresh })} />}
       {error && <button className="storage-warning" onClick={() => fail('')}>{error} ×</button>}
     </main>
@@ -149,7 +167,7 @@ async function initialize() {
   try {
     const [content, saves] = await Promise.all([loadContent(), loadSaves().catch(() => null)])
     document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = ui('icon_game')
-    root.render(<App content={content} saves={saves ?? {}} storageIssue={saves === null} />)
+    root.render(<App content={content} banks={saves ?? { original: {}, extra: {} }} storageIssue={saves === null} />)
   } catch (error) {
     root.render(<div className="loading">
       <div className="missing">

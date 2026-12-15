@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default function Boot({ saves, returning, reward, off, start }: Props) {
-  const { content, options } = useEnv()
+  const { content, options, configure } = useEnv()
   const { text } = content
   const [seen] = useState(loadEndings)
   const all = content.endingOrder.every(id => seen.has(id))
@@ -46,9 +46,9 @@ export default function Boot({ saves, returning, reward, off, start }: Props) {
     if (step === 'bios') setStep('logo')
     else if (step === 'logo') setStep('warning')
     else if (step === 'welcome') {
-      const game = fresh || !save ? selected === 0 ? archiveDay(newGame(0), content) : newGame(selected)
-        : day === 'latest' ? save.latest : save.days[day]
-      start(game, fresh || !save)
+      if (!fresh && save) return start(day === 'latest' ? save.latest : save.days[day], false)
+      const game = newGame(selected, options.astraEnabled)
+      start(selected === 0 ? archiveDay(game, content) : game, true)
     }
   }
 
@@ -103,6 +103,13 @@ export default function Boot({ saves, returning, reward, off, start }: Props) {
       {(step === 'accounts' || step === 'choose') && <EndingBlocks />}
       {reward && <div hidden={step !== 'accounts'}><Reward /></div>}
       {step === 'accounts' && <>
+        {!settings && !reading && <div className="route-mode">
+          <button type="button" role="switch" aria-label="开启同人新结局" aria-checked={options.astraEnabled}
+            aria-describedby="mode-hint" onClick={() => configure({ ...options, astraEnabled: !options.astraEnabled })}>
+            同人新结局 <span>{options.astraEnabled ? '开启' : '关闭'}</span>
+          </button>
+          <small id="mode-hint">{options.astraEnabled ? '同人模式' : '原版模式'} · 两种模式独立存档</small>
+        </div>}
         {hint && <button className="offline-hint" onClick={() => read(true)}>
           <img src={ui('icon_desktop_text')} alt="" />?.txt
         </button>}

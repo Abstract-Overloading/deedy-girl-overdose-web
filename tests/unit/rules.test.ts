@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { newGame, type Game } from '../../src/engine/game'
 import { checkpoint } from '../../src/engine/save'
+import { compactCount } from '../../src/engine/social'
+import { medicines, medicineTiming } from '../../src/engine/medicine'
 import { calendarEnding, canUse, endingAtNight, finalEnding, morningTopic, predict } from '../../src/engine/rules'
 import type { Command } from '../../src/content'
 
@@ -14,6 +16,32 @@ const cmd: Command = {
 }
 
 describe('可移植规则', () => {
+  it('推博热度跨过万、百万和十亿时保留正确的量级', () => {
+    expect([0, 9999, 10000, 13999, 999999, 1000000, 1350000, 1e9, 1.98e9].map(compactCount))
+      .toEqual(['0', '9999', '10K', '13.9K', '999.9K', '1M', '1.3M', '1G', '1.9G'])
+  })
+
+  it('吃药的动作、效果峰值和结算分开计时，影片在结算前淡出', () => {
+    const ordinary = medicines.OkusuriDaypassModerate!
+    const effect = medicines.OkusuriDaypassOverdose!
+    const film = medicines.OkusuriPsyche!
+    expect(medicineTiming(ordinary, 0).position).toBe(0)
+    expect(medicineTiming(ordinary, 2200)).toMatchObject({ settled: true, weight: 0 })
+    expect(medicineTiming(effect, 2199).position).toBeLessThan(0)
+    expect(medicineTiming(effect, 2200).position).toBe(0)
+    expect(medicineTiming(effect, 6600).weight).toBe(0)
+    expect(medicineTiming(effect, 7200).weight).toBeCloseTo(1 / 32)
+    expect(medicineTiming(effect, 7800)).toMatchObject({ weight: 1, movie: false, settled: false })
+    expect(medicineTiming(effect, 10000)).toMatchObject({ weight: 1, settled: true })
+    expect(medicineTiming(effect, 18000).weight).toBe(.5)
+    expect(medicineTiming(effect, 26000).weight).toBe(0)
+    expect(medicineTiming(film, 7799).movie).toBe(false)
+    expect(medicineTiming(film, 7800).movie).toBe(true)
+    expect(medicineTiming(film, 10800)).toMatchObject({ weight: 1, movie: true, settled: false })
+    expect(medicineTiming(film, 26800)).toMatchObject({ weight: 0, movie: true, settled: false })
+    expect(medicineTiming(film, 27800)).toMatchObject({ weight: 0, movie: false, settled: true })
+  })
+
   it('开局状态独立，日初存档不会被当日后续进度覆盖', () => {
     const a = newGame(1)
     const b = newGame(2)

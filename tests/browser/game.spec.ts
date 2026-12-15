@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { newGame, type Game } from '../../src/engine/game'
-import { initialPlayback } from '../../src/engine/broadcast'
-import type { Command } from '../../src/content'
+import { broadcastFor, initialPlayback } from '../../src/engine/broadcast'
+import { indexContent, type Command } from '../../src/content'
 import { campaignDay } from '../campaign'
 
 const local = (name: string) => JSON.parse(readFileSync('local-content/game/' + name + '.json', 'utf8'))
@@ -28,10 +28,15 @@ test.afterEach(async ({ page }) => {
   expect(errors.get(page)).toEqual([])
 })
 
-async function boot(page: Page, slot = 1) {
+async function accounts(page: Page) {
   await page.locator('.bios').click()
   await page.locator('.logo').click()
   await page.getByRole('button', { name: '确定', exact: true }).click()
+}
+
+async function boot(page: Page, slot = 1, enableExtra = false) {
+  await accounts(page)
+  if (enableExtra) await page.getByRole('switch', { name: '开启同人新结局' }).click()
   await page.locator('button.account').nth(slot - 1).click()
 }
 
@@ -45,12 +50,20 @@ async function fromDay(page: Page, day: number, part: number, stats: Partial<Gam
   const game: Game = { ...newGame(1), phase: 'free', day, part, pending: [], ...state,
     stats: { followers: 1001, stress: 15, dark: 33, love: 40, ...stats } }
   await page.locator('.bios, .choose-day, .desktop').first().waitFor()
+  // Leave the previous run before replacing its slot. A pending post or story
+  // timer could otherwise autosave the old game over this fixture during reload.
+  if (await page.locator('.desktop').count()) {
+    await page.reload()
+    await page.locator('.bios').waitFor()
+  }
   await page.evaluate(g => new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('windose-web')
     request.onsuccess = () => {
       const db = request.result
       const tx = db.transaction('slots', 'readwrite')
-      tx.objectStore('slots').put({ latest: g, days: { [g.day]: g } }, 1)
+      tx.objectStore('slots').put({ latest: g, days: { [g.day]: g } }, g.astraEnabled ? 'extra:1' : 'original:1')
+      const options = JSON.parse(localStorage.getItem('windose:options') ?? '{}')
+      localStorage.setItem('windose:options', JSON.stringify({ ...options, astraEnabled: g.astraEnabled }))
       tx.oncomplete = () => { db.close(); resolve() }
       tx.onabort = () => reject(tx.error)
     }
@@ -61,8 +74,8 @@ async function fromDay(page: Page, day: number, part: number, stats: Partial<Gam
   await start(page)
 }
 
-async function intro(page: Page) {
-  await boot(page)
+async function intro(page: Page, enableExtra = false) {
+  await boot(page, 1, enableExtra)
   await start(page)
   await page.locator('.notification').click()
   await expect(page.locator('.history')).toContainText(password)
@@ -127,21 +140,28 @@ async function dragCamera(page: Page, dx: number, dy: number) {
 }
 
 test('摄像头关闭或最小化后自动回到最前，糖糖短暂生气，其他窗口不重开', async ({ page }) => {
+  await page.clock.install()
   await fromDay(page, 3, 0)
   const camera = page.locator('.app-camera')
   const task = page.locator('.tasks').getByRole('button', { name: 'webcam' })
   const face = camera.locator('.character')
   const angry = /stream_ame_henoji-/
   await page.locator('.app-status [aria-label="关闭"]').click()
+  // Observe the 300 ms gap even if the browser driver returns from click late.
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
   for (const action of ['关闭', '关闭', '最小化', '任务栏']) {
     if (action === '任务栏') await task.click()
     else await camera.getByRole('button', { name: action }).click()
     await expect(camera).toBeHidden()
     if (action === '关闭') await expect(task).toHaveCount(0)
+    await page.clock.runFor(299)
+    await expect(camera).toBeHidden()
+    await page.clock.runFor(1)
     await expect(camera).toBeVisible()
     await expect(task).toHaveClass('front')
     await expect(face).toHaveAttribute('src', angry)
   }
+  await page.clock.runFor(1800)
   await expect(face).not.toHaveAttribute('src', angry)
   await expect(page.locator('.app-status')).toHaveCount(0)
   await expect(page.locator('.date')).toHaveText('第3天')
@@ -190,19 +210,27 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   const next = page.locator('.video')
   for (let i = 0; i < 18; i++) await next.click()
   await page.locator('.paid').first().click()
-  await expect(page.locator('.selected-comments button').first()).not.toHaveText('＋')
+  await expect(page.locator('.selected-comments button').first()).toHaveText(await page.locator('.paid').first().innerText())
   const bad = page.locator('.comment.bad')
   const count = await bad.count()
+  await bad.last().hover()
+  await expect(page.locator('.live-speed')).toHaveText(getText(SystemText, 'System_ChoosingComment'))
   await bad.last().click()
   await expect(bad).toHaveCount(count - 1)
-  await page.getByRole('button', { name: '速度 ×1' }).click()
+  const deleted = page.locator('.comment.removed')
+  await expect(deleted).toBeDisabled()
+  await expect(deleted.locator('span')).toHaveCSS('transition-duration', '0.4s')
+  await expect(deleted.locator('span')).toHaveCSS('opacity', '0')
+  await next.hover()
+  await page.getByRole('button', { name: getText(SystemText, 'HaishinSpeed_1') }).click()
   await page.reload()
   await boot(page)
   await start(page)
   await expect(page.getByRole('button', { name: '播放', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '速度 ×3' })).toBeVisible()
-  await expect(page.locator('.selected-comments button').first()).not.toHaveText('＋')
+  await expect(page.getByRole('button', { name: getText(SystemText, 'HaishinSpeed_2') })).toBeVisible()
+  await expect(page.locator('.selected-comments button').first()).toHaveText(await page.locator('.paid').first().innerText())
   await expect(bad).toHaveCount(count - 1)
+  await expect(deleted.locator('span')).toHaveCSS('opacity', '0')
   for (let i = 18; i < 37; i++) await next.click()
   await expect(page.locator('.subtitle')).toContainText(getText(TenComment, 'StartRead_001'))
   await next.click()
@@ -211,10 +239,10 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await expect(page.locator('.subtitle')).toContainText(getText(TenComment, 'Haisin_Day0_Chou013'))
   for (let i = 0; i < 4; i++) await next.click()
   await expect(page.locator('.result [data-stat="followers"] strong')).toHaveText('1,001')
-  await expect(page.locator('.result [data-stat="stress"] strong')).toHaveText('15')
+  await expect(page.locator('.result [data-stat="stress"] strong')).toHaveText('14')
   await expect(page.locator('.result article')).toHaveCount(2)
-  await expect(page.locator('.result article').first()).toContainText('天使酱')
-  await expect(page.locator('.result article').last()).toContainText('糖糖')
+  await expect(page.locator('.result article').first()).toContainText('糖糖')
+  await expect(page.locator('.result article').last()).toContainText('天使酱')
   await page.locator('.result .attached').click()
   await expect(page.locator('.result dialog')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -231,10 +259,11 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await expect(page.locator('.new-topic')).toContainText('游戏实况')
   const daily = page.locator('.result article')
   await expect(daily).toHaveCount(4)
-  await expect(daily.first()).toContainText('@x_angelkawaii_x')
-  await expect(daily.nth(1)).toContainText('@raincandy_U')
-  await expect(daily.nth(1).locator('.reactions')).toHaveCount(0)
+  await expect(daily.first()).toContainText('@raincandy_U')
+  await expect(daily.nth(1)).toContainText('@x_angelkawaii_x')
+  await expect(daily.first().locator('.reactions')).toHaveCount(0)
   await expect(page.locator('.result [data-post=Day0_Poketter_001]')).toHaveCount(2)
+  await expect(page.locator('.result .timeline')).toHaveAttribute('aria-busy', 'false')
   const messages = await daily.allTextContents()
   await page.locator('.result .retro').click()
   await expect(page.locator('.date')).toHaveAttribute('aria-label', '第2天 傍晚')
@@ -245,8 +274,8 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await expect(page.locator('.date')).toHaveAttribute('aria-label', '第2天 傍晚')
   await page.getByRole('button', { name: '打开Poketter' }).click()
   const history = page.locator('.app-social article')
-  await expect(history.first()).toHaveText(messages[1])
-  await expect(history.nth(1)).toHaveText(messages[0])
+  await expect(history.first()).toHaveText(messages[0])
+  await expect(history.nth(1)).toHaveText(messages[1])
   const firstStream = page.locator('.timeline article[data-post=Day0_Poketter_001]')
   await expect(firstStream).toHaveCount(2)
   await expect(firstStream.first()).toHaveAttribute('data-account', 'private')
@@ -257,8 +286,8 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await page.locator('.shortcut[aria-label="因特网"]').click()
   await page.locator('.action-list button').first().click()
   await expect(daily).toHaveCount(6)
-  await expect(daily.nth(2)).toHaveText(messages[1])
-  await expect(daily.nth(3)).toHaveText(messages[0])
+  await expect(daily.nth(2)).toHaveText(messages[0])
+  await expect(daily.nth(3)).toHaveText(messages[1])
   const timeline = page.locator('.result .timeline')
   await timeline.hover()
   await page.mouse.wheel(0, 2000)
@@ -272,12 +301,13 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await page.locator('.action-list button').filter({ hasText: '游戏实况' }).click()
   await page.locator('.detail .retro').click()
   await page.getByRole('button', { name: '跳过变身' }).click()
+  await expect(page.locator('.live-speed')).toHaveText(getText(SystemText, 'HaishinSpeed_2'))
   await expect(page.locator('.subtitle')).not.toBeEmpty()
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await expect(daily).toHaveCount(8)
   await expect(daily.first()).toHaveAttribute('data-post', 'AfterTweet_Gamejikkyou1')
-  await expect(daily.first()).toHaveAttribute('data-account', 'public')
-  await expect(daily.nth(1)).toHaveAttribute('data-account', 'private')
+  await expect(daily.first()).toHaveAttribute('data-account', 'private')
+  await expect(daily.nth(1)).toHaveAttribute('data-account', 'public')
   await expect(daily.last()).toHaveText(messages[3])
   await page.locator('.result .retro').click()
   await expect(page.locator('.date')).toHaveAttribute('aria-label', '第3天 中午')
@@ -293,6 +323,145 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await page.getByRole('button', { name: '打开Poketter' }).click()
   await expect(history).toHaveCount(2)
   await expect(firstStream).toHaveCount(2)
+})
+
+async function watchSounds(page: Page) {
+  await page.addInitScript(() => {
+    const played: string[] = []
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      played.push(this.src.split('/').at(-1)!)
+      return play.call(this)
+    }
+    Object.assign(window, { played })
+  })
+  return (name: string) => page.evaluate(name =>
+    (window as typeof window & { played: string[] }).played.filter(file => file === name + '.ogg').length, name)
+}
+
+test('推博发布先展开再淡入，转发和喜欢滚动、回复弹入，读档不重播', async ({ page }) => {
+  const plays = await watchSounds(page)
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await fromDay(page, 12, 2, { followers: 56000 }, { phase: 'live', current: 'Angel_1' })
+  await page.locator('.live-controls .skip').click()
+  await expect(page.locator('.end-card')).toBeVisible()
+  await expect(page.locator('.subtitle')).toHaveCount(0)
+  expect(await plays('endHaishin')).toBe(1)
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(page.locator('.end-card')).toBeVisible()
+  expect(await plays('endHaishin')).toBe(0)
+  await page.clock.runFor(2200)
+  const list = page.locator('.result .timeline')
+  const loading = list.getByRole('button', { name: '发布下一条推博' })
+  const posts = list.locator('article')
+  await expect(loading.locator('img')).toHaveCount(8)
+  await expect(loading.locator('span span')).toHaveCSS('animation-name', 'posting')
+  await loading.click()
+  const first = list.locator('[data-account=public]')
+  const card = list.locator('.post-in').first()
+  await expect(first).toHaveAttribute('data-post', 'AfterTweet_Angel1')
+  await expect(card).toHaveCSS('animation-duration', '0.3s')
+  await expect(card.locator(':scope > div')).toHaveCSS('animation-delay', '0.3s')
+  await expect(card.locator(':scope > div')).toHaveCSS('animation-duration', '1s')
+  const count = first.locator('.reactions span').first()
+  await expect(count).toHaveText('0')
+  const target = (await count.getAttribute('title'))!
+  // Advance from the reveal into the counter roll without skipping the intermediate values.
+  await page.clock.runFor(1300)
+  await expect.poll(async () => {
+    await page.clock.runFor(120)
+    const n = Number(await count.textContent())
+    return n > 0 && n < Number(target)
+  }, { intervals: [60] }).toBe(true)
+  await page.clock.resume()
+  await expect(count).toHaveText(target)
+  await expect(posts).toHaveCount(2)
+  await expect(posts.first()).toHaveAttribute('data-account', 'private')
+  await expect(first.locator('.reply-in')).toHaveCSS('animation-duration', '0.6s')
+  await expect(list).toHaveAttribute('aria-busy', 'false')
+  await expect(first.locator('.reply-in > div')).toHaveCSS('opacity', '1')
+  expect(await card.evaluate(el => el.clientHeight < el.closest('.timeline')!.clientHeight / 2)).toBe(true)
+  expect(await plays('tweet_load')).toBe(2)
+  expect(await plays('tweet_kusorep')).toBe(1)
+  const text = await posts.allTextContents()
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(posts).toHaveText(text)
+  await expect(list.locator('.post-loading, .post-in, .reply-in')).toHaveCount(0)
+  expect(await plays('tweet_load')).toBe(0)
+  expect(await plays('tweet_kusorep')).toBe(0)
+})
+
+test('读旧推博时双账号连续发帖保留原位置，点击提示回到最新一条', async ({ page }) => {
+  const id = 'Astra_24h'
+  const history = Array.from({ length: 34 }, (_, i) => ({ day: 2, part: 2, id: 'Event_Instead', text: '过去的推博 ' + i }))
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await fromDay(page, 3, 0, {}, { phase: 'result', current: 'SleepToTomorrow3', actionPosts: [id],
+    published: 0, feed: [{ day: 3, part: 0, id }, ...history] })
+  const list = page.locator('.result .timeline')
+  const old = list.getByText('过去的推博 10', { exact: true })
+  await old.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const top = (await old.boundingBox())!.y
+  await expect(list).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('.result .jump-latest')).toHaveText('↑ 2 条新推博')
+  expect(Math.abs((await old.boundingBox())!.y - top)).toBeLessThan(2)
+  await page.locator('.result .jump-latest').click()
+  await expect(list.locator('article').first()).toBeInViewport()
+  await expect(list.locator('article').first()).toHaveAttribute('data-account', 'private')
+})
+
+test('翻旧对话时 JINE 不抢滚动条，回到底部可继续回复', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  const history = Array.from({ length: 20 }, (_, i) => ({ day: 2, part: 0, id: 'input', text: '聊天记录 ' + i }))
+  await fromDay(page, 2, 0, {}, { astraEnabled: true, phase: 'scene', scene: 'Astra', history,
+    pending: ['Astra_after', 'Astra_need'], choices: ['Astra_me', 'Astra_comfort'] })
+  const list = page.locator('.history')
+  await list.evaluate(el => { el.scrollTop = 80 })
+  const latest = page.locator('.jine .jump-latest')
+  await expect(latest).toContainText('2 条新消息')
+  expect(await list.evaluate(el => el.scrollTop)).toBeCloseTo(80, 0)
+  await latest.click()
+  await expect(list.locator('.bubble').last()).toBeInViewport()
+  await expect(latest).toHaveCount(0)
+  await expect(page.locator('.replies .reply')).toHaveCount(2)
+})
+
+test('推博发布中刷新只续发后一个账号，减少动效时直接显示完整时间线', async ({ page }) => {
+  const plays = await watchSounds(page)
+  // Keep the reload between the two posts even on a busy browser.
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  const id = 'AfterTweet_Angel1'
+  const result = { phase: 'result' as const, current: 'Angel_1', actionPosts: [id],
+    published: 0, feed: [{ id, day: 12, part: 2, followers: 56000 }] }
+  const list = page.locator('.result .timeline')
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await fromDay(page, 12, 2, {}, result)
+  await expect(list).toBeVisible()
+  await page.clock.runFor(1200)
+  await expect(list.locator('.post-in article')).toHaveAttribute('data-account', 'public')
+  await expect(list.locator('article')).toHaveCount(1)
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(list.locator('article')).toHaveCount(1)
+  await expect(list.locator('.post-in')).toHaveCount(0)
+  await page.clock.runFor(1200)
+  await expect(list.locator('.post-in article')).toHaveAttribute('data-account', 'private')
+  await expect(list.locator('article')).toHaveCount(2)
+  expect(await plays('tweet_load')).toBe(1)
+  expect(await plays('tweet_kusorep')).toBe(0)
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ reduced: true })))
+  await fromDay(page, 12, 2, {}, result)
+  await expect(list.locator('article')).toHaveCount(2)
+  await expect(list.locator('.reply-post')).toHaveCount(1)
+  await expect(list.locator('.post-loading, .post-in, .reply-in')).toHaveCount(0)
+  expect(await plays('tweet_load')).toBe(0)
 })
 
 test('结算推博按批加载历史记录，保留同名旧帖、自由输入和本次多帖顺序', async ({ page }) => {
@@ -312,10 +481,10 @@ test('结算推博按批加载历史记录，保留同名旧帖、自由输入�
   const list = page.locator('.result .timeline')
   const posts = list.locator('article')
   await expect(posts).toHaveCount(25)
-  await expect(posts.first()).toHaveAttribute('data-post', actionPosts[0])
+  await expect(posts.first()).toHaveAttribute('data-post', actionPosts[1])
   await expect(posts.first().locator('small')).toContainText('DAY 24')
   await expect(posts.nth(1)).toHaveAttribute('data-post', actionPosts[1])
-  await expect(posts.nth(2)).toHaveAttribute('data-post', actionPosts[1])
+  await expect(posts.nth(2)).toHaveAttribute('data-post', actionPosts[0])
   await expect(posts.nth(3)).toHaveAttribute('data-post', 'Tweet_Midokumushi001')
   for (const total of [50, 54]) {
     await list.evaluate(el => { el.scrollTop = el.scrollHeight })
@@ -407,7 +576,7 @@ test('另一条回复、跳过直播、重开确认、不同账号互不覆盖',
   await intro(page)
   await page.locator('.reply').first().click()
   await page.getByRole('button', { name: '跳过变身' }).click()
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await page.locator('.result .retro').click()
   await page.locator('.reply').first().click()
   await expect(page.locator('.history')).toContainText(getText(Line, 'Day0_JINE024'))
@@ -448,6 +617,216 @@ test('结局的连续回复可以从中途读档，不重复前一轮', async ({
   await expect(page.locator('button.account')).toHaveCount(3)
 })
 
+test('同人新结局默认关闭，来回切换和刷新保留两份 Data1 进度，原版搜索没有广告', async ({ page }) => {
+  const toggle = page.getByRole('switch', { name: '开启同人新结局' })
+  const first = page.locator('button.account').first()
+  await accounts(page)
+  await expect(toggle).not.toBeChecked()
+  await expect(page.getByRole('listitem')).toHaveCount(24)
+  await expect(page.locator('.end-extra')).toHaveCount(0)
+  await toggle.press('Space')
+  await expect(toggle).toBeChecked()
+  await page.locator('.end-extra').hover()
+  await expect(page.getByRole('tooltip')).toContainText('自我搜索')
+  await toggle.click()
+  await expect(page.locator('.end-extra, .end-tip')).toHaveCount(0)
+  await first.click()
+  await fromDay(page, 2, 0, {}, { history: [{ day: 2, part: 0, sticker: true, fromMe: true, id: 'love' }] })
+  await openGroup(page, '因特网')
+  await page.locator('[data-action=InternetPoketterF0Y3]').click()
+  await expect(page.locator('.result .search-title')).toContainText('搜索')
+  await expect(page.locator('.astra-ad')).toHaveCount(0)
+  await page.reload()
+  await accounts(page)
+  await expect(first).toContainText('第 2 天')
+  await toggle.click()
+  await expect(first.locator('small')).toHaveCount(0)
+  await first.click()
+  await start(page)
+  await expect(page.locator('.date')).toHaveText('第1天')
+  await page.reload()
+  await accounts(page)
+  await expect(toggle).toBeChecked()
+  await expect(first).toContainText('第 1 天')
+  await toggle.click()
+  await page.reload()
+  await accounts(page)
+  await expect(toggle).not.toBeChecked()
+  await expect(first).toContainText('第 2 天')
+  await first.click()
+  await start(page)
+  await expect(page.locator('.result .search-title')).toContainText('搜索')
+  await expect(page.locator('.astra-ad, .astra-option, .astra-desk')).toHaveCount(0)
+})
+
+test('主播女孩重度自律：开关隔离、打卡回溯、刷新续玩和 EX2 独立记录', async ({ page }) => {
+  const option = page.getByRole('checkbox', { name: '设置 08:00 打卡闹钟' })
+  const act = (id: string) => page.locator('[data-shift="' + id + '"]').click()
+  const sleep = async () => {
+    await page.locator('.shortcut[aria-label="睡觉"]').click()
+    await page.locator('[data-action="SleepToTomorrow3"]').click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+  }
+  await fromDay(page, 2, 0)
+  await sleep()
+  await expect(option).toHaveCount(0)
+  await fromDay(page, 2, 0, {}, { astraEnabled: true })
+  await sleep()
+  await expect(option).not.toBeChecked()
+  await option.check()
+  await page.getByRole('alertdialog').getByText('确定').click()
+  await page.locator('.result .retro').click()
+  await act('take')
+  await expect(page.locator('.shift-clock')).toContainText('值班中')
+  await act('wake')
+  await act('punch')
+  await expect(page.locator('.shift-warning')).toContainText('早退 5 分钟')
+  await act('leaveEarly')
+  await act('receipt')
+  await expect(page.locator('.shift-slip')).toContainText('7 小时 55 分')
+  await act('undoNight')
+  await act('decline')
+  await act('wake')
+  await act('snooze')
+  await act('punch')
+  await expect(page.locator('.shift-seal')).toHaveText('迟到')
+  await act('undoNight')
+  await act('take')
+  await act('wake')
+  await act('snooze')
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(page.locator('.shift-clock time')).toHaveText('08:05')
+  await act('punch')
+  await expect(page.locator('.shift-seal')).toHaveText('全勤')
+  await act('receipt')
+  await expect(page.locator('.shift-slip')).toContainText('20 → 21 元')
+  await act('lookup')
+  await expect(page.locator('.shift-source')).toContainText('接班回复')
+  await act('receipt')
+  await act('inbox')
+  await act('private')
+  await expect(page.locator('.shift-story')).toContainText('电脑别带')
+  await act('inbox')
+  await act('work')
+  await expect(page.locator('.shift-badge')).toContainText('只有一分钟')
+  await act('finish')
+  await expect(page.locator('.ending h2')).toHaveText('主播女孩重度自律')
+  await expect(page.locator('.end-shift.current')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await page.locator('.end-shift.achieved').hover()
+  await expect(page.getByRole('tooltip')).toContainText('主播女孩重度自律')
+  await expect(page.locator('.end-extra.achieved,.end-block.achieved')).toHaveCount(0)
+  await page.getByRole('switch', { name: '开启同人新结局' }).click()
+  await expect(page.locator('.end-shift,.end-extra,.end-tip')).toHaveCount(0)
+})
+
+test('人工智能重度依赖：新档交出三份工作，验证可自救或让 Astra 代答，EX 单独保存', async ({ page }) => {
+  test.setTimeout(110000)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const proceed = () => page.locator('.result .retro').click()
+  const reload = async (day?: string) => {
+    await page.reload()
+    await boot(page)
+    if (day) await page.locator('.choose-day select').selectOption(day)
+    await start(page)
+  }
+  await intro(page, true)
+  await page.locator('.reply').first().click()
+  await button('跳过变身').click()
+  await button('跳过直播').click()
+  await proceed()
+  await page.locator('.reply').first().click()
+  await page.locator('.reply').first().click()
+  await button('表情 喜欢').click()
+  await button('表情 好').click()
+  await button('因特网').click()
+  await button('自我搜索').click()
+  await page.locator('.result .astra-ad').click()
+  await expect(page.locator('.result .astra-ad')).toContainText('试用中')
+  await proceed()
+  await button('睡觉').click()
+  await page.locator('[data-action="SleepToNight1"]').click()
+  await proceed()
+  await button('直播').click()
+  await page.locator('.action-list [data-action="Zatudan_1"]').click()
+  await button('让 Astra 写企划').click()
+  await page.locator('.detail .retro').click()
+  await button('跳过变身').click()
+  await expect(page.locator('.subtitle')).toContainText('秒回每一个喜欢我的人')
+  await button('跳过直播').click()
+  await proceed()
+  await button('让 Astra 代我安慰她').click()
+  await expect(page.locator('.history')).toContainText('Astra 代发')
+  await page.locator('.rent-mail .retro').click()
+  await page.locator('.app-pet [aria-label="关闭"]').click()
+  await button('睡觉').click()
+  await page.locator('[data-action="SleepToTomorrow3"]').click()
+  const auto = page.getByRole('checkbox', { name: '让 Astra 代我秒回 24 小时' })
+  await expect(auto).not.toBeChecked()
+  await auto.check()
+  await page.getByRole('alertdialog').getByText('确定').click()
+  await expect(page.locator('.result [data-post="Astra_24h"][data-account="public"]')).toContainText('全天候在线')
+  await expect(page.locator('.result [data-post="Astra_24h"][data-account="private"]')).toContainText('谁在和谁说晚安')
+  await proceed()
+  await expect(page.locator('.astra-time')).toContainText('DAY 4')
+  await expect(page.locator('.history')).toContainText('昨晚 23:59')
+  await button('表情 好').click()
+  await expect(page.locator('.history')).toContainText('才不是这张')
+  const jump = page.locator('.astra-log-nav button')
+  await jump.click()
+  await expect(jump).toContainText('回到验证')
+  await jump.click()
+  await expect(page.locator('.history .bubble').last()).toBeInViewport()
+  await button('表情 喜欢').click()
+  await expect(page.locator('.astra-owner b')).toHaveText('P酱')
+  await button('关闭代班').click()
+  await expect(page.locator('.date')).toHaveText('第4天')
+  await expect(page.locator('.shortcut.secret')).toBeDisabled()
+  await button('打开Poketter').click()
+  await expect(page.locator('.app-social [data-post="Astra_24h"]')).toHaveCount(2)
+  await reload('4')
+  await button('让 Astra 替我验证').click()
+  await expect(page.locator('.history .sticker').last()).toHaveAttribute('src', /stamp_cn_love\.png/)
+  await expect(page.locator('.astra-owner b')).toHaveText('GPT-6.3 Astra')
+  await expect(page.locator('.astra-match img')).toHaveCount(2)
+  await expect(page.locator('.astra-match img').last()).toHaveAttribute('src', /stamp_cn_love\.png/)
+  await button('查看新消息').click()
+  await button('用来写直播企划吗？').click()
+  await reload()
+  await button('那我以后负责什么？').click()
+  await expect(page.locator('.history .bubble').last()).toHaveText('续费。')
+  await page.locator('.astra-renew').click()
+  await expect(page.locator('.astra-receipt')).toContainText('P酱已被 GPT-6.3 Astra 取代')
+  await expect(page.locator('.astra-sign img')).toHaveAttribute('src', /stamp_cn_love\.png/)
+  const signature = page.locator('.astra-sign button')
+  await signature.click()
+  await expect(page.locator('.signature-source .sticker')).toHaveAttribute('src', /stamp_cn_love\.png/)
+  await expect(page.locator('.signature-source .sticker')).toBeInViewport()
+  await expect(page.locator('.receipt-chat .replies')).toHaveCount(0)
+  await signature.click()
+  await expect(page.locator('.receipt-chat .bubble').last()).toHaveText('续费。')
+  await button('收下账单 ▶').click()
+  await expect(page.locator('.ending h2')).toHaveText('人工智能重度依赖')
+  await expect(page.locator('.end-extra.current')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await page.locator('.end-extra.achieved').hover()
+  await expect(page.getByRole('tooltip')).toContainText('人工智能重度依赖')
+  await expect(page.locator('.end-block.achieved')).toHaveCount(0)
+  const toggle = page.getByRole('switch', { name: '开启同人新结局' })
+  await toggle.click()
+  await expect(page.locator('.end-extra, .end-tip')).toHaveCount(0)
+  await expect(page.locator('button.account small')).toHaveCount(0)
+  await toggle.click()
+  await expect(page.locator('button.account').first()).toContainText('第 4 天')
+  await page.reload()
+  await boot(page, 2)
+  await expect(page.locator('.end-extra.achieved')).toHaveCount(1)
+  await start(page)
+  await expect(page.locator('.date')).toHaveText('第1天')
+})
+
 test('从开机到第 30 天，鼠标操作完成一条完整路线', async ({ page }) => {
   test.setTimeout(420000)
   const commands = local('tables').Cmd as Command[]
@@ -455,7 +834,7 @@ test('从开机到第 30 天，鼠标操作完成一条完整路线', async ({ p
   await page.locator('.reply').first().click()
   async function skipStream() {
     await page.getByRole('button', { name: '跳过变身' }).click()
-    await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+    await page.getByRole('button', { name: '跳过直播' }).click()
   }
   await skipStream()
   await page.locator('.result .retro').click()
@@ -598,9 +977,19 @@ test('因特网五个入口、匿名版发帖、约约切换和匹配、自我�
   const before = await photo.getAttribute('src')
   await dating.getByText('换人').click()
   await expect(photo).not.toHaveAttribute('src', before!)
+  // A delayed response must not be hidden by the 660 ms action at 5x speed.
+  await page.route('**/tinder_match.png', async route => {
+    await new Promise(resolve => setTimeout(resolve, 900))
+    await route.continue()
+  })
   await dating.getByText('喜欢').click()
   await page.getByRole('alertdialog').getByText('确定').click()
-  await expect(dating.getByAltText('匹配成功')).toBeVisible()
+  // Start the visibility check at decode time. Playwright's polling backoff
+  // can otherwise skip the entire 660 ms scene after the delayed response.
+  const match = dating.getByAltText('匹配成功')
+  await match.evaluate(img => (img as HTMLImageElement).decode())
+  await expect(match).toBeVisible()
+  await expect(photo).toHaveClass('match')
   await expect(page.locator('.result-view')).toBeVisible()
 
   await fromDay(page, 2, 0, { dark: 15 })
@@ -684,13 +1073,162 @@ test('吃药窗口按五个阶段逐个解锁并提供对应图片、说明和�
 })
 
 
+async function medicineSound(page: Page) {
+  const plays = await watchSounds(page)
+  await page.addInitScript(() => {
+    const create = AudioContext.prototype.createMediaElementSource
+    AudioContext.prototype.createMediaElementSource = function (audio) {
+      Object.assign(window, { bgm: audio })
+      return create.call(this, audio)
+    }
+  })
+  const music = () => page.evaluate(() => {
+    const audio = (window as typeof window & { bgm?: HTMLMediaElement }).bgm
+    return { rate: audio?.playbackRate, pitch: audio?.preservesPitch, paused: audio?.paused }
+  })
+  return { music, plays }
+}
+
+test('吃药后镜头切帧，高压消息只发一次，结算后画面和背景音乐一起恢复', async ({ page }) => {
+  const { music, plays } = await medicineSound(page)
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 2 })))
+  await fromDay(page, 6, 0, { dark: 15, stress: 81 })
+  await openGroup(page, '吃药')
+  for (let i = 0; i < 3; i++) await page.locator('.medicine-box .pack').click()
+  await page.locator('.medicine-box .retro').click()
+  const alert = page.locator('.history').getByText(getText(Line, 'Event_Badtrip_Sihan_JINE001'))
+  await expect(alert).toHaveCount(1)
+  const image = page.locator('.character.taking')
+  await expect(image).toHaveAttribute('src', /stream_ame_drag_b-/)
+  const file = await image.getAttribute('src')
+  await expect(image).not.toHaveAttribute('src', file!)
+  await expect(page.locator('.medicine-vision.od')).toBeVisible()
+  await expect.poll(music).toMatchObject({ rate: 3, pitch: false, paused: false })
+  expect(await plays('takepill_lv1')).toBe(1)
+  await expect(page.locator('.result')).toBeVisible()
+  await expect(page.locator('.medicine-playback')).toHaveAttribute('data-stage', 'release')
+  await expect(page.locator('.skip-medicine')).toHaveCount(0)
+  await page.locator('.result .retro').click()
+  await expect(page.locator('.medicine-vision')).toBeVisible()
+  await expect(page.locator('.medicine-playback')).toHaveCount(0)
+  await expect(page.locator('.desktop')).toHaveCSS('filter', 'none')
+  await expect.poll(music).toEqual({ rate: 1, pitch: true, paused: false })
+  await expect(alert).toHaveCount(1)
+  expect(await plays('result_start')).toBe(1)
+})
+
+test('吃药的不同画面和音效对应行动，跳过时撤销音效与变速', async ({ page }) => {
+  const { music, plays } = await medicineSound(page)
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  for (const [current, dark, clip, effect, sound] of [
+    ['OkusuriPuronOverdoseY2', 35, 'a', 'od2', 'takepill_lv2'],
+    ['OkusuriHiPuronOverdoseY3', 55, 'c', 'od3', 'takepill_lv3'],
+    ['OkusuriHappaY4', 65, 'd', 'weed', 'takepill_lv4'],
+  ] as const) {
+    await fromDay(page, 6, 0, { dark }, { phase: 'acting', current })
+    await expect(page.locator('.character.taking')).toHaveAttribute('src', new RegExp('stream_ame_drag_' + clip + '-'))
+    await expect(page.locator('.medicine-vision.' + effect)).toBeVisible()
+    await expect.poll(music).toMatchObject({ rate: expect.closeTo(effect === 'weed' ? 1 / 3 : 3, 2), pitch: false })
+    expect(await plays(sound)).toBe(1)
+    if (effect === 'weed') await expect(page.locator('.medicine-vision i')).toHaveCount(28)
+    await page.getByRole('button', { name: '跳过吃药动画' }).click()
+    await expect(page.locator('.result')).toBeVisible()
+    await expect(page.locator('.medicine-playback')).toHaveCount(0)
+    await expect.poll(music).toEqual({ rate: 1, pitch: true, paused: false })
+    expect(await plays('result_start')).toBe(1)
+  }
+})
+
+test('吃药短音效随菜单和页面可见性暂停，从原来的进度续播', async ({ page }) => {
+  type Probe = typeof window & { sample?: HTMLAudioElement }
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.endsWith('/takepill_lv2.ogg')) Object.assign(window, { sample: this })
+      return play.call(this)
+    }
+  })
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await fromDay(page, 6, 0, { dark: 35 }, { phase: 'acting', current: 'OkusuriPuronOverdoseY2' })
+  const progress = () => page.evaluate(() => {
+    const a = (window as Probe).sample!
+    return { time: a.currentTime, paused: a.paused, ended: a.ended }
+  })
+  await page.waitForFunction(() => ((window as Probe).sample?.currentTime ?? 0) > .05)
+  await page.locator('.start').click()
+  await expect.poll(progress).toMatchObject({ paused: true, ended: false })
+  const stopped = await progress()
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await progress()).time).toBeGreaterThan(stopped.time)
+  // A background tab pauses both the central audio player and the action clock.
+  const visibility = (hidden: boolean) => page.evaluate(hidden => {
+    if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    else Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+  await visibility(true)
+  const background = await progress()
+  expect(background).toMatchObject({ paused: true, ended: false })
+  await visibility(false)
+  await expect.poll(async () => (await progress()).time).toBeGreaterThan(background.time)
+  await page.locator('.skip-medicine').click()
+  await expect.poll(progress).toMatchObject({ paused: true })
+})
+
+test('吃药影片从本机播放，读档不换片，打开菜单可暂停，减少动效时跳过影片', async ({ page }) => {
+  const { music } = await medicineSound(page)
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 2 })))
+  await fromDay(page, 6, 0, { dark: 85 })
+  await openGroup(page, '吃药')
+  await page.locator('.pack[data-action="OkusuriPsyche"]').click()
+  const video = page.locator('.medicine-playback video')
+  await expect(video).toHaveAttribute('src', /^\/local\/video\/psyche([1-9]|[12]\d|3[0-2])\.mp4$/)
+  const src = await video.getAttribute('src')
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(video).toHaveAttribute('src', src!)
+  await expect(page.locator('.character.taking')).toHaveAttribute('src', /stream_ame_drag_g-/)
+  await expect(page.locator('.medicine-vision.psyche')).toBeVisible()
+  await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
+  await expect.poll(music).toMatchObject({ rate: expect.closeTo(2, 1), pitch: false })
+  await page.locator('.start').click()
+  await expect(video).toBeHidden()
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(page.locator('.medicine-vision')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(video).toBeVisible()
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect(page.locator('.result')).toBeVisible({ timeout: 15000 })
+  await expect(video).toHaveCount(0)
+  await expect.poll(music).toEqual({ rate: 1, pitch: true, paused: false })
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1, reduced: true })))
+  await fromDay(page, 7, 0, { dark: 85 }, { phase: 'acting', current: 'OkusuriPsyche', medicineMovie: 17 })
+  await expect(page.locator('.medicine-playback')).toHaveAttribute('data-stage', 'reduced')
+  await expect(page.locator('.medicine-vision, .medicine-playback video')).toHaveCount(0)
+  await expect(page.locator('.result')).toBeVisible()
+  expect((await music()).rate).toBeUndefined()
+})
+
+test('吃药影片无法播放时保留桌面效果，等待结束即可结算', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLVideoElement.prototype.play = () => Promise.reject(new DOMException('Blocked', 'NotAllowedError'))
+  })
+  await fromDay(page, 6, 0, { dark: 85 }, { phase: 'acting', current: 'OkusuriPsyche', medicineMovie: 32 })
+  await expect(page.locator('.medicine-playback')).toHaveAttribute('data-stage', 'movie')
+  await expect(page.locator('.medicine-vision.psyche')).toBeVisible()
+  await expect(page.locator('.medicine-playback video')).toBeHidden()
+  await expect(page.locator('.result')).toBeVisible()
+  await expect(page.locator('.medicine-playback')).toHaveCount(0)
+})
+
 async function setCollection(page: Page, ids: string[]) {
   await page.evaluate(value => localStorage.setItem('windose:endings', JSON.stringify(value)), ids)
 }
 
 test('全收集后才解锁秘密文件，Data0 独立回放至第 30 天并保留日初', async ({ page }) => {
   const ids: string[] = local('story').endingOrder
-  await setCollection(page, [...ids.slice(0, -1), 'Ending_NetShut'])
+  await setCollection(page, [...ids.slice(0, -1), 'Ending_NetShut', 'Ending_Astra'])
   await page.reload()
   await boot(page)
   await expect(page.locator('.end-block.achieved')).toHaveCount(23)
@@ -752,6 +1290,134 @@ test('已收集 Happy 时离线重进分支，结局格数不变', async ({ page
   await expect.poll(() => page.evaluate(() => localStorage.getItem('windose:endings'))).toContain('Ending_NetShut')
 })
 
+test('直播切到后台停在当前字，读档语速不覆盖玩家的常用语速', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1, liveSpeed: 10 })))
+  await page.clock.install()
+  await fromDay(page, 5, 2, {}, { astraEnabled: true, phase: 'live', current: 'Zatudan_1', astra: 'script', playback: initialPlayback })
+  const caption = page.locator('.subtitle')
+  await expect(caption).not.toBeEmpty()
+  const frozen = await caption.evaluate(el => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    return el.textContent
+  })
+  await page.clock.runFor(4800)
+  await expect(caption).toHaveText(frozen!)
+  expect(await page.evaluate(() => JSON.parse(localStorage['windose:options']).liveSpeed)).toBe(10)
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(caption).toContainText('秒回每一个喜欢我的人')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.broadcast')).toBeVisible()
+  await expect(page.locator('.app-jine')).toBeVisible()
+  await fromDay(page, 5, 2, {}, { astraEnabled: true, phase: 'live', current: 'Zatudan_1', astra: 'script',
+    playback: { ...initialPlayback, pos: 3 } })
+  await page.locator('.comment').first().hover()
+  await expect(page.locator('.live-speed')).toHaveText(getText(SystemText, 'System_ChoosingComment'))
+  const held = await caption.innerText()
+  await page.clock.runFor(5000)
+  expect(await caption.innerText()).toBe(held)
+  await page.mouse.move(10, 10)
+  await expect(page.locator('.comment')).toHaveCount(3)
+})
+
+test('直播速度教程、三档循环、打赏退场、黑评气泡和彩虹打赏', async ({ page }) => {
+  const plays = await watchSounds(page)
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await fromDay(page, 2, 2, {}, { phase: 'live', current: 'Taiken_2' })
+  const speed = page.locator('.live-speed')
+  await expect(page.locator('.live-help')).toContainText(getText(local('tables').Tooltip, 'tooltip_secondHaishin'))
+  for (const n of [1, 2, 3]) {
+    await expect(speed).toHaveText(getText(SystemText, 'HaishinSpeed_' + n))
+    await speed.click()
+  }
+  await expect(page.locator('.live-help')).toHaveCount(0)
+  await expect(speed).toHaveText(getText(SystemText, 'HaishinSpeed_1'))
+  expect(await plays('piporo')).toBe(4)
+  await speed.click()
+  await fromDay(page, 5, 2, {}, { phase: 'live', current: 'Taiken_2' })
+  await expect(speed).toHaveText(getText(SystemText, 'HaishinSpeed_2'))
+  await expect(page.locator('.live-help')).toHaveCount(0)
+  await page.locator('.live-controls .pause').click()
+  const next = page.locator('.video')
+  const c = indexContent(local('tables'), local('story'), {})
+  const items = c.streams.Taiken_2.cues
+  const paid = items.findIndex(x => x.reply)
+  for (let i = 0; i < paid; i++) await next.click()
+  const gifts = page.locator('.superchat-gift')
+  await expect(gifts).toHaveCount(1)
+  await expect(gifts).toHaveAttribute('src', /icon_(bear|heart|mendako|pien_cat|tea)\.png$/)
+  expect(await plays('haisin_superchat')).toBe(1)
+  const color = await page.locator('.comment.paid').first().evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(gifts).toHaveCount(0)
+  const anti = items.findIndex(x => x.anti)
+  for (let i = paid; i < anti; i++) await next.click()
+  await expect(page.locator('.video-anti')).toHaveText(c.talks[items[anti].id])
+  await expect(page.locator('.subtitle')).toHaveCount(0)
+  expect(await plays('tweet_kusorep')).toBe(1)
+  await next.click()
+  await expect(page.locator('.video-anti')).toHaveCount(0)
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(page.locator('.comment.paid').first()).toHaveCSS('background-color', color)
+  const game = { ...newGame(1), current: 'Angel_2', day: 8, part: 2 }
+  const pos = broadcastFor(game, c).cues.findIndex(x => x.id === 'rainbow')
+  await fromDay(page, 8, 2, game.stats, { phase: 'live', current: game.current, playback: { ...initialPlayback, pos, paused: true } })
+  await expect(page.locator('.rainbow i')).toHaveCount(7)
+  await expect(gifts).toHaveCount(7)
+  await expect(gifts).toHaveCount(0)
+})
+
+test('选读留言时压低配乐，移开、选中和读档后恢复，曲目不变速或重播', async ({ page }) => {
+  type Probe = { sources: MediaElementAudioSourceNode[]; filter?: BiquadFilterNode; dry?: GainNode }
+  await page.addInitScript(() => {
+    const probe: Probe = { sources: [] }
+    const api = AudioContext.prototype
+    const source = api.createMediaElementSource, gain = api.createGain, filter = api.createBiquadFilter
+    api.createMediaElementSource = function (audio) {
+      const node = source.call(this, audio)
+      probe.sources.push(node)
+      return node
+    }
+    api.createGain = function () {
+      const node = gain.call(this)
+      probe.dry ??= node
+      return node
+    }
+    api.createBiquadFilter = function () { return probe.filter = filter.call(this) }
+    Object.assign(window, { probe })
+  })
+  const mix = () => page.evaluate(() => {
+    const { sources, filter, dry } = (window as typeof window & { probe: Probe }).probe
+    const audio = sources[0]?.mediaElement
+    return { sources: sources.length, paused: audio?.paused, rate: audio?.playbackRate, time: audio?.currentTime,
+      gain: dry?.gain.value, filter: filter?.type, cutoff: filter?.frequency.value, state: dry?.context.state }
+  })
+  const pos = indexContent(local('tables'), local('story'), {}).streams.Taiken_2.cues.findIndex(x => x.reply)
+  await fromDay(page, 5, 2, {}, { phase: 'live', current: 'Taiken_2', playback: { ...initialPlayback, paused: true, pos } })
+  const comment = page.locator('.comment.paid').first()
+  const focused = { sources: 1, state: 'running', paused: false, rate: 1, gain: expect.closeTo(0, 3), filter: 'lowpass', cutoff: 1200 }
+  const normal = { sources: 1, paused: false, rate: 1, gain: expect.closeTo(1, 3) }
+  await comment.hover()
+  await expect.poll(mix).toMatchObject(focused)
+  const { time } = await mix()
+  await page.locator('.video').hover()
+  await expect.poll(mix).toMatchObject(normal)
+  await comment.hover()
+  await expect.poll(mix).toMatchObject(focused)
+  await comment.click()
+  await expect.poll(mix).toMatchObject(normal)
+  expect((await mix()).time).toBeGreaterThan(time)
+  await page.reload()
+  await boot(page)
+  await start(page)
+  await expect(page.locator('.comment.picked')).toHaveCount(1)
+  expect((await mix()).sources).toBe(0)
+})
+
 test('直播配乐使用音乐音量，跳过变身、读档和专场切换后只播放对应曲目', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ music: 23, effects: 0, speed: 5 })))
   // Observe the actual audio elements while Chrome decodes and plays the local files.
@@ -771,14 +1437,23 @@ test('直播配乐使用音乐音量，跳过变身、读档和专场切换后�
   const hear = (name: string, gain: number, loop = true) =>
     expect.poll(playing).toEqual([[name + '.ogg', loop, expect.closeTo(0.23 * gain, 5)]])
   const regular = 0.381839, loud = 0.109268, quiet = 1.029398
+  const framesBeforeMusic = new Set<string>()
+  let requestedBank = false
+  page.on('request', request => {
+    const url = request.url()
+    if (url.endsWith('/sound/bank.ogg')) requestedBank = true
+    if (!requestedBank && url.includes('/frames/BankAnimation_Chn-')) framesBeforeMusic.add(url)
+  })
   await page.reload()
   await intro(page)
   await hear('mainloop_normal', loud)
   await page.locator('.reply').first().click()
   await hear('bank', regular, false)
+  expect(requestedBank).toBe(true)
+  expect(framesBeforeMusic.size).toBeLessThan(30)
   await page.getByRole('button', { name: '跳过变身' }).click()
   await hear('mainloop_kenjo', loud)
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await expect(page.locator('.result')).toBeVisible()
   await hear('mainloop_kenjo', loud)
   const live = { phase: 'live', playback: { ...initialPlayback, paused: true } } as const
@@ -803,7 +1478,7 @@ test('直播配乐使用音乐音量，跳过变身、读档和专场切换后�
   })).toBe(true)
 })
 
-test('动态留言读档后仍可取消选读，直播背景随粉丝数、日期和专场切换', async ({ page }) => {
+test('动态留言可删除，打赏读档后仍可取消选读，直播背景随粉丝数、日期和专场切换', async ({ page }) => {
   await fromDay(page, 15, 2, { followers: 100001 }, { phase: 'live', current: 'Gamejikkyou_1' })
   await page.getByRole('button', { name: '暂停', exact: true }).click()
   await expect(page.locator('.video .camera')).toHaveCSS('background-image', /bg_stream_shield_silver/)
@@ -814,14 +1489,23 @@ test('动态留言读档后仍可取消选读，直播背景随粉丝数、日�
   const text = await lines.allTextContents()
   await lines.last().click()
   const first = page.locator('.selected-comments button').first()
-  await expect(first).toHaveText(text[1])
+  await expect(first).toBeEmpty()
+  await expect(lines.last()).toBeDisabled()
+  const paid = page.locator('.comment.paid').first()
+  for (let i = 0; i < 18 && !(await paid.count()); i++) await page.locator('.video').click()
+  await paid.click()
+  const chosen = await paid.innerText()
+  await expect(first).toHaveText(chosen)
   await page.reload()
   await boot(page)
   await start(page)
-  await expect(lines).toHaveText(text)
-  await expect(first).toHaveText(text[1])
+  await expect(lines.nth(0)).toHaveText(text[0])
+  await expect(lines.nth(1)).toHaveText(text[1])
+  await expect(lines.nth(1).locator('span')).toHaveCSS('opacity', '0')
+  await expect(first).toHaveText(chosen)
   await first.click()
-  await expect(first).toHaveText('＋')
+  await expect(first).toBeEmpty()
+  await expect(first).toBeDisabled()
   await fromDay(page, 28, 2, { followers: 1000001 }, {
     phase: 'live', current: 'Angel_5', playback: { ...initialPlayback, pos: 14, paused: true },
   })
@@ -836,7 +1520,7 @@ test('连续高压力事件结算后会衔接变身和当晚直播', async ({ pa
   await page.locator('.result .retro').click()
   await page.getByRole('button', { name: '跳过变身' }).click()
   await expect(page.locator('.video-title')).toHaveText(getText(TenComment, 'Darkness1_Chou001'))
-  await page.locator('.live-controls').getByText('跳过').click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await expect(page.locator('.result article').first()).toBeVisible()
 })
 
@@ -864,6 +1548,21 @@ test('直播库存显示最高等级，翻页与重新选择，特殊地图地�
   await expect(inventory.locator('[data-action=Angel_4]')).toBeVisible()
 })
 
+test('列车贴图解码失败时显示提示并自动抵达，保留出门结算', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode = function () {
+      return this.src.includes('/ui/odekake_bg_') ? Promise.reject(new Error('missing train texture')) : decode.call(this)
+    }
+  })
+  await fromDay(page, 12, 0)
+  await openGroup(page, '出门')
+  await page.locator('.place[aria-label="秋叶原"]').click()
+  await expect(page.locator('.train-status')).toContainText('正在前往目的地')
+  await expect(page.locator('.result-view')).toBeVisible()
+})
+
 test('出门按时段换景，普通列车可跳过，银河车站会自动抵达', async ({ page }) => {
   const palettes = new Set<string>()
   for (let i = 0; i < 4; i++) {
@@ -885,7 +1584,11 @@ test('出门按时段换景，普通列车可跳过，银河车站会自动抵�
     }).toBe(true)
     if (i < 3) {
       palettes.add(sky)
-      await page.getByRole('button', { name: '跳过出行' }).click()
+      const skip = page.getByRole('button', { name: '跳过出行' })
+      if (i === 0) {
+        await expect(skip).toBeFocused()
+        await page.keyboard.press('Enter')
+      } else await skip.click()
       await expect(page.locator('.result-view')).toBeVisible()
       const last = await page.locator('.history .bubble').last().innerText()
       expect([1, 2, 3, 4, 5].map(n => getText(Line, 'HangOut_LINE00' + n))).toContain(last.trim())
@@ -895,7 +1598,7 @@ test('出门按时段换景，普通列车可跳过，银河车站会自动抵�
       await expect(scene).toBeVisible()
       await expect(page.locator('.broadcast')).toBeVisible()
       await expect(page.locator('.result-view')).toHaveCount(0)
-      await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+      await page.getByRole('button', { name: '跳过直播' }).click()
       await expect(page.locator('.ending h2')).toHaveText(local('tables').Ending.find((r: { Id: string }) => r.Id === 'Ending_Ginga').EndingNameCn)
     }
   }
@@ -946,8 +1649,8 @@ test('连续五天的特殊直播衔接搜索、双账号推博、论坛、对�
   const interlude = page.locator('.interlude')
   const go = async () => interlude.locator('.retro').click()
   const skip = async (n: number) => {
-    await expect(page.locator('.broadcast .live-url')).toContainText('DAY ' + n)
-    await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+    await expect(page.locator('.broadcast .video-detail')).toContainText(getText(SystemText, 'Day').replace('N', String(n)))
+    await page.getByRole('button', { name: '跳过直播' }).click()
   }
   await expect(interlude.locator('.search-feed .reply-post')).toHaveCount(2)
   await expect(interlude.locator('[data-post$=Tweet006]').first()).toBeVisible()
@@ -1018,7 +1721,7 @@ test('Happy 直播后打开新粉丝通知、查看五条推博并申请关注�
   await fromDay(page, 30, 2, { followers: 1000001 }, {
     phase: 'live', ending: 'Ending_Happy', current: 'Haishin_Happyend',
   })
-  await page.locator('.live-controls').getByText('跳过').click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   const feed = page.locator('.private-feed')
   await expect(feed.locator('[data-post=Ending_Happy_Tweet001]').first()).toBeVisible()
   await expect(feed.locator('.reply-post')).toHaveCount(7)
@@ -1075,6 +1778,7 @@ test('Healthy 逐条显示三条推博，继续后直接到达片尾', async ({ 
   await page.locator('.result .retro').click()
   const posts = page.locator('.last-posts')
   await expect(posts.locator('article')).toHaveCount(3)
+  await expect(posts.locator('.post-in')).toHaveCount(2)
   await expect(posts.locator('article').first()).toHaveAttribute('data-post', 'Ending_Kenjou_Tweet003')
   await posts.getByText('继续').click()
   await checkEnding(page, 'Ending_Healthy')
@@ -1091,6 +1795,7 @@ test('Bad 的两个账号先后发推博，刷新后保留显示进度和屏蔽�
   await start(page)
   await expect(posts.locator('article').first()).toHaveAttribute('data-post', 'Ending_bad_omote')
   await expect(posts.locator('article').last()).toHaveAttribute('data-post', 'Ending_bad_ura')
+  await expect(posts.locator('.post-in')).toHaveCount(0)
   await posts.getByText('继续').click()
   await expect(page.locator('.closed-feed h2')).toHaveText(getText(SystemText, 'Poketter_Blocked_Header'))
   await checkEnding(page, 'Ending_Bad')
@@ -1121,14 +1826,17 @@ test('阴暗直播最后一场先发六条动态，读档后继续直播，时�
   await page.getByRole('button', { name: '跳过变身' }).click()
   const feed = page.locator('.last-posts')
   await expect(feed.locator('[data-post=Ending_Yandakarisuma_Tweet002]')).toBeVisible()
+  // Keep the 4.4 s time jump clickable after reload, even under parallel browser load.
+  await page.evaluate(() => localStorage.setItem('windose:options', JSON.stringify({ speed: 1 })))
   await page.reload()
   await boot(page)
   await start(page)
   await expect(feed.locator('[data-post=Ending_Yandakarisuma_Tweet002]')).toBeVisible()
   await feed.getByText('显示全部').click()
   await expect(feed.locator('article')).toHaveCount(6)
+  await expect(feed.locator('.post-in')).toHaveCount(0)
   await feed.getByText('开始直播').click()
-  await page.locator('.live-controls').getByText('跳过').click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await page.getByRole('button', { name: '跳过时间流逝' }).click()
   const end = page.locator('.final-story')
   await expect(end.locator('.thread h2')).toHaveText(getText(SystemText, 'Suretai_Charisma'))
@@ -1170,8 +1878,14 @@ test('Meta 直播的三次回复会等候玩家，中途读档保留当前选项
   await expect(options).toHaveText([reply('011')])
   await options.click()
   await expect(options).toHaveText([reply('014'), reply('015')])
+  // With the old timer this image would disappear before the first paint at 5x.
+  await page.route('**/stream_cho_meta.png', async route => {
+    await new Promise(resolve => setTimeout(resolve, 1650))
+    await route.continue()
+  })
   await options.last().click()
   await expect(page.locator('.meta-hand')).toBeVisible()
+  await expect(page.locator('.meta-hand')).toHaveJSProperty('complete', true)
   await checkEnding(page, 'Ending_Meta')
 })
 
@@ -1200,7 +1914,9 @@ test('满粉丝时四条预告与十二条回复、七个新闻窗口、直播�
   await expect(press.locator('.panel')).toHaveCount(1)
   await press.locator('.ideon-wait button').click()
   await expect(page.locator('.cosmos img')).toHaveCount(8)
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await expect(page.locator('.broadcast')).toBeVisible()
+  await expect(page.locator('.live-speed')).toHaveCount(0)
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await expect(page.locator('.ideon-after .camera')).toBeVisible()
   await checkEnding(page, 'Ending_Ideon')
 })
@@ -1219,7 +1935,7 @@ test('Grand 开播前可以停下读九条推博与 106 条回复，演出后不
   await expect.poll(() => feed.evaluate(el => el.scrollTop)).toBe(550)
   await grand.locator('.retro').click()
   await expect(page.locator('.broadcast.dark')).toBeVisible()
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   await checkEnding(page, 'Ending_Grand')
 })
 
@@ -1326,7 +2042,7 @@ test('休播日显示暂停说明，觉醒状态点击直播进入专属场景�
   await openGroup(page, '直播')
   await page.getByRole('button', { name: '跳过变身' }).click()
   await expect(page.locator('.app-stream')).toHaveCount(0)
-  await page.getByRole('button', { name: '跳过 ▶▶' }).click()
+  await page.getByRole('button', { name: '跳过直播' }).click()
   const photo = page.locator('.final-photo img')
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512)
   await page.locator('.final-photo .retro').click()

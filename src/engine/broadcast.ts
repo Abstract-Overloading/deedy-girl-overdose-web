@@ -1,5 +1,6 @@
 import type { Broadcast, Content, Cue } from '../content'
 import type { Game } from './game'
+import { astraIntro } from './astra'
 
 export interface Playback {
   pos: number
@@ -8,11 +9,30 @@ export interface Playback {
   selected: number[]
   removed: number[]
   expanded?: boolean
+  offAir?: boolean
 }
-export type LiveControl = { type: 'control'; control: 'pause' | 'speed' | 'step'; choice?: string }
+export type LiveControl = { type: 'control'; control: 'pause' | 'speed' | 'step' | 'end'; choice?: string }
   | { type: 'reaction'; index: number }
 
 export const initialPlayback: Playback = { pos: 0, paused: false, speed: 1, selected: [], removed: [], expanded: true }
+export const liveSpeeds = [1, 3, 10]
+
+export function openingSpeed(name: string, preferred: number) {
+  if (name === 'Ending_Ginga_haishin') return 3
+  if (name === 'Ending_Ideon_haishin' || name === 'Ending_Grand_haishin') return 1
+  return liveSpeeds.includes(preferred) ? preferred : 1
+}
+
+const customOutros = new Set(['Ending_Meta', 'Ending_KowaiInternet', 'Ending_Kyouso', 'Ending_Grand',
+  'Ending_Sucide', 'Ending_Ginga', 'Ending_DarkAngel', 'Ending_Ideon'])
+
+export function hasEndCard(g: Game) {
+  return !customOutros.has(g.ending) && !g.current.startsWith('haishin_horror_')
+}
+
+export function celebration(name: string) {
+  return /^(Angel_[1-6]|Darkness_[12]|Haishin_Happyend)$/.test(name) || (name.endsWith('_5') && name !== 'Hnahaisin_5')
+}
 
 export function mainLoopMusic(day: number, followers: number, returning = false) {
   if (day >= 20) return 'mainloop_shuban'
@@ -36,7 +56,8 @@ export function broadcastMusic(g: Game, c: Content) {
 // Keep comment indexes stable across a reload, including saves made with the
 // earlier static timeline. Only crowd markers depend on this slot's audience.
 export function broadcastFor(g: Game, c: Content): Broadcast {
-  const stream = c.streams[g.current]
+  const original = c.streams[g.current]
+  const stream = g.astraEnabled && g.astra === 'script' ? { ...original, cues: [...astraIntro, ...original.cues] } : original
   if (g.playback && !g.playback.expanded) {
     return { ...stream, cues: stream.cues.filter(x => ['speak', 'comment', 'read'].includes(x.type)) }
   }
@@ -55,12 +76,15 @@ export function broadcastFor(g: Game, c: Content): Broadcast {
   return { ...stream, cues }
 }
 
-export function cueDuration(c: Content, cue: Cue, speed: number, ending: string) {
+// The Chinese broadcast types the caption first, then holds it for FAST / 8
+// plus the selected interval. Viewer comments don't use the caption clock.
+export const characterDelay = (speed: number) => speed === 1 ? 50 : 20
+
+export function cueDuration(c: Content, cue: Cue, speed: number) {
   if (cue.type === 'crowd' || cue.type === 'sound') return 1
   const base = Math.floor(3000 / speed)
-  if (cue.type !== 'comment') return base
-  const rate = ending === 'Ending_Ideon' ? 2.5 : ending === 'Ending_Ginga' ? 2 : 1
-  return Math.ceil(Math.floor(base / 14) * c.comments[cue.id].length / rate)
+  if (cue.type === 'comment') return Math.floor(base / 14) * c.comments[cue.id].length
+  return base + Math.floor(1100 / 8)
 }
 
 export function reading(stream: Broadcast, name: string, player: Playback) {
@@ -83,10 +107,13 @@ export function reading(stream: Broadcast, name: string, player: Playback) {
 }
 
 export function controlLive(stream: Broadcast, name: string, p: Playback, action: LiveControl): Playback {
+  if (p.offAir) return p
   if (action.type === 'control') {
     switch (action.control) {
+      case 'end': return { ...p, offAir: true }
       case 'pause': return { ...p, paused: !p.paused }
-      case 'speed': return { ...p, speed: p.speed === 1 ? 3 : p.speed === 3 ? 10 : 1 }
+      case 'speed': return name === 'Ending_Ideon_haishin' ? p :
+        { ...p, speed: liveSpeeds[(liveSpeeds.indexOf(p.speed) + 1) % liveSpeeds.length] }
       case 'step': {
         const choices = stream.cues[p.pos]?.choices
         if (choices && (!action.choice || !choices.includes(action.choice))) return p
@@ -98,10 +125,11 @@ export function controlLive(stream: Broadcast, name: string, p: Playback, action
   const cue = stream.cues[i]
   if (cue?.type !== 'comment' || p.removed.includes(i)) return p
   const { timeline, canChoose } = reading(stream, name, p)
-  if (timeline.indexOf(cue) > p.pos) return p
-  if (cue.bad) return { ...p, removed: [...p.removed, i] }
-  if (!canChoose) return p
-  const selected = p.selected.includes(i) ? p.selected.filter(n => n !== i) : [...p.selected.slice(-1), i]
-  return { ...p, selected }
+  if (!canChoose || timeline.indexOf(cue) > p.pos) return p
+  // Old saves can have ordinary comments in the queue. They can still be
+  // read or taken out, but only messages with a scripted reply can be added.
+  if (p.selected.includes(i)) return { ...p, selected: p.selected.filter(n => n !== i) }
+  if (!cue.reply) return { ...p, removed: [...p.removed, i] }
+  return { ...p, selected: [...p.selected.slice(-1), i] }
 }
 

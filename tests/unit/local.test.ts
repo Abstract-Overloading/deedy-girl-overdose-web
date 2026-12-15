@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { indexContent, validText, type Content, type Scene } from '../../src/content'
 import { newGame, transition, actionPosts, previewStats, lastPostIds, type Game } from '../../src/engine/game'
 import { actionIds, groups, learn, medicineSheets, streamSlots } from '../../src/engine/rules'
-import { addPosts, audience, cards, publicUpdates, reactions } from '../../src/engine/social'
+import { addPosts, audience, cards, postQueue, publicUpdates, reactions } from '../../src/engine/social'
 import { morning, night } from '../../src/engine/events'
-import { broadcastFor, broadcastMusic, controlLive, cueDuration, initialPlayback, mainLoopMusic, reading } from '../../src/engine/broadcast'
+import { shiftEnding, type ShiftAction } from '../../src/engine/shift'
+import { medicines } from '../../src/engine/medicine'
+import { broadcastFor, broadcastMusic, celebration, characterDelay, controlLive, cueDuration, hasEndCard, initialPlayback, mainLoopMusic, openingSpeed, reading } from '../../src/engine/broadcast'
 import { albumFolders, albumImages } from '../../src/engine/album'
 import { checkpoint, rewind } from '../../src/engine/save'
 import { campaignDay } from '../campaign'
@@ -36,6 +38,51 @@ function command(g: Game, id: string) {
 
 describe.skipIf(!existsSync(root + 'story.json'))('玩家本地资源集成', () => {
   beforeAll(() => { c = indexContent(data('tables'), data('story'), data('animations'), data('pictures')) })
+
+  it('打卡闹钟只允许在同人档睡到明天时设置，不会劫持原结局或 Astra', () => {
+    const sleep = { type: 'command', id: 'SleepToTomorrow3', alarm: true } as const
+    const enabled = { ...day(2), astraEnabled: true }
+    for (const g of [day(2), { ...enabled, day: 1 }, { ...enabled, day: 29 }, { ...enabled, slot: 0 },
+      { ...enabled, astra: 'standby' as const }, { ...enabled, events: ['ChipGet_Imbouron_6'] }]) {
+      expect(transition(g, sleep, c)).toBe(g)
+    }
+    expect(transition(enabled, { ...sleep, id: 'SleepToNight2' }, c)).toBe(enabled)
+    expect(transition(enabled, { ...sleep, alarm: false }, c).shift).toBeUndefined()
+    for (const part of [0, 1, 2]) {
+      const g = transition({ ...enabled, part }, { ...sleep, id: 'SleepToTomorrow' + (3 - part) }, c)
+      expect(g.shift?.step).toBe('armed')
+    }
+    expect(c.endingOrder).not.toContain(shiftEnding.Id)
+  })
+
+  it('同一晚四个结果互斥，重试不重复睡觉，私聊线照常收到第 3 天的房租邮件', () => {
+    let g = transition({ ...day(2), astraEnabled: true }, { type: 'command', id: 'SleepToTomorrow3', alarm: true }, c)
+    g = transition(g, { type: 'advance' }, c)
+    g = drain(transition(g, { type: 'proceed' }, c))
+    g = transition(g, { type: 'advance' }, c)
+    expect(g).toMatchObject({ phase: 'shift', shift: { step: 'offer' }, day: 3 })
+    const play = (start: Game, ...actions: ShiftAction[]) =>
+      actions.reduce((s, action) => transition(s, { type: 'shift', action }, c), start)
+    expect(play(g, 'finish', 'work', 'punch')).toBe(g)
+    const early = play(g, 'take', 'wake', 'punch')
+    expect(early.shift?.step).toBe('warning')
+    const earlySlip = play(early, 'leaveEarly', 'receipt')
+    expect(play(earlySlip, 'inbox')).toBe(earlySlip)
+    const onTime = play(earlySlip, 'undoNight', 'decline', 'wake', 'punch', 'receipt')
+    expect(onTime.shift).toEqual({ step: 'slip', night: false, minute: 0 })
+    const late = play(onTime, 'undoTime', 'snooze', 'punch', 'receipt')
+    expect(late.shift).toEqual({ step: 'slip', night: false, minute: 5 })
+    expect(play(late, 'inbox')).toBe(late)
+    const full = play(early, 'snooze', 'punch', 'receipt')
+    expect(play(late, 'undoNight', 'take', 'wake', 'snooze', 'punch', 'receipt')).toEqual(full)
+    const breakfast = play(full, 'inbox', 'private')
+    const resumed = play(breakfast, 'resume')
+    expect(resumed).toMatchObject({ day: 3, part: 0, scene: 'Scenario_Yachin', stats: g.stats, log: g.log })
+    expect(resumed.shift).toBeUndefined()
+    const badge = play(breakfast, 'inbox', 'work')
+    expect(play(badge, 'finish')).toMatchObject({ phase: 'ending', ending: shiftEnding.Id, day: 3, stats: g.stats, log: g.log })
+    expect(play({ ...badge, astraEnabled: false }, 'finish').ending).toBeFalsy()
+  })
 
   it('对话分支等待自由输入，代发的文字只写入当日游戏记录', () => {
     const text = '今天见！ $& {0} <b>阿P</b>'
@@ -498,6 +545,67 @@ describe.skipIf(!existsSync(root + 'story.json'))('玩家本地资源集成', ()
     expect(medicineSheets({ ...g, used: ['Angel_5'] })).toEqual([])
   })
 
+  it('吃药指令覆盖五套独立帧、四组音效和 32 段本地影片', () => {
+    const commands = c.tables.Cmd.filter(cmd => cmd.Id.startsWith('Okusuri'))
+    expect(commands).toHaveLength(18)
+    const clips = new Set<string>(), sounds = new Set<string>()
+    for (const cmd of commands) {
+      const plan = medicines[cmd.ParentAct]!
+      expect(plan, cmd.Id).toBeDefined()
+      expect(!!plan.effect, cmd.Id).toBe(cmd.OkusuriCount > 0)
+      clips.add(plan.clip)
+      if (plan.sound) sounds.add(plan.sound)
+    }
+    expect(clips.size).toBe(5)
+    expect(sounds.size).toBe(4)
+    for (const id of clips) {
+      const clip = c.animations[id]
+      expect(clip.duration).toBe(7283)
+      expect(clip.frames.length).toBeGreaterThan(20)
+      for (const [, file] of clip.frames) expect(existsSync(root + 'frames/' + file + '.png'), file).toBe(true)
+    }
+    for (const name of sounds) expect(existsSync(root + 'sound/' + name + '.ogg'), name).toBe(true)
+    expect(existsSync(root + 'ui/HappyParticle.png')).toBe(true)
+    const type = Buffer.alloc(4)
+    for (let i = 1; i <= 32; i++) {
+      const file = root + 'video/psyche' + i + '.mp4'
+      const fd = openSync(file, 'r')
+      try {
+        expect(readSync(fd, type, 0, type.length, 4), file).toBe(type.length)
+        expect(type.toString('ascii'), file).toBe('ftyp')
+      } finally {
+        closeSync(fd)
+      }
+    }
+  })
+
+  it('吃药按压力和指令发一次 JINE，影片编号随行动存档，跳过和自然播放只结算一次', () => {
+    const warning = 'Event_Badtrip_Sihan_JINE001'
+    expect(c.lines[warning]).toBeDefined()
+    const alerts = new Set(['OkusuriDaypassOverdoseY1', 'OkusuriPuronOverdoseY2', 'OkusuriHiPuronOverdoseY3'])
+    const g = day(6)
+    for (const stress of [80, 81]) for (const dark of [15, 35, 55, 65, 85]) {
+      const start = { ...g, stats: { ...g.stats, dark, stress } }
+      for (const id of actionIds('meds', start, c)) {
+        const cmd = c.commands[id]
+        const acting = transition(start, { type: 'command', id, movie: 17 }, c)
+        expect(acting.phase, id).toBe('acting')
+        expect(acting.stats).toEqual(start.stats)
+        expect(acting.history.map(m => m.id)).toEqual(stress > 80 && alerts.has(id) ? [warning] : [])
+        const save = checkpoint(undefined, acting)
+        expect(save.latest.medicineMovie).toBe(id === 'OkusuriPsyche' ? 17 : undefined)
+        const end = transition(save.latest, { type: 'advance' }, c)
+        expect(end.medicineMovie).toBeUndefined()
+        expect(end.history).toEqual(acting.history)
+        expect(end.stats).toEqual(previewStats(start, cmd))
+        expect(end.high).toBe(cmd.OkusuriCount > 0)
+        expect(end.bonus.drug).toBe(cmd.OkusuriCount)
+        expect(end.log).toEqual([id])
+        expect(transition(end, { type: 'advance' }, c)).toBe(end)
+      }
+    }
+  })
+
   it('开场验证输入、拒绝提前跳转、首播结算幂等', () => {
     const start = newGame(2)
     expect(transition(start, { type: 'login', password: c.text.Password }, c)).toBe(start)
@@ -661,10 +769,17 @@ describe.skipIf(!existsSync(root + 'story.json'))('玩家本地资源集成', ()
       const crowd = stream.cues.slice(1, count + 1)
       expect(crowd.every(x => x.id.startsWith('MobFirstRank' + rank) && c.comments[x.id])).toBe(true)
       expect(stream.cues[count + 1].id).toBe('Gamejikkyou1_Kuso001')
-      const playback = controlLive(stream, g.current, { ...initialPlayback, pos: 3 }, { type: 'reaction', index: 2 })
+      const paid = stream.cues.findIndex(x => x.reply)
+      const cleared = controlLive(stream, g.current, { ...initialPlayback, pos: 3 }, { type: 'reaction', index: 2 })
+      expect(cleared.selected).toEqual([])
+      expect(cleared.removed).toEqual([2])
+      const playback = controlLive(stream, g.current, { ...cleared, pos: paid }, { type: 'reaction', index: paid })
       const loaded = broadcastFor(structuredClone({ ...g, playback }), c)
-      expect(reading(loaded, g.current, playback).selected).toEqual([crowd[1]])
-      expect(cueDuration(c, crowd[0], 3, '')).toBe(71 * c.comments[crowd[0].id].length)
+      expect(reading(loaded, g.current, playback).selected).toEqual([stream.cues[paid]])
+      const legacy = { ...initialPlayback, pos: 3, selected: [2] }
+      expect(reading(loaded, g.current, legacy).selected).toEqual([crowd[1]])
+      expect(controlLive(loaded, g.current, legacy, { type: 'reaction', index: 2 }).selected).toEqual([])
+      expect(cueDuration(c, crowd[0], 3)).toBe(71 * c.comments[crowd[0].id].length)
     }
     const saved = { ...initialPlayback, expanded: undefined, pos: 2, selected: [1] }
     const old = broadcastFor({ ...g, playback: saved }, c)
@@ -676,13 +791,94 @@ describe.skipIf(!existsSync(root + 'story.json'))('玩家本地资源集成', ()
     expect(c.streams.Gamejikkyou_5.cues.some(x => x.type === 'sound' && x.id === 'chime_horror')).toBe(true)
   })
 
+  it('发布队列区分同名旧帖，按两账号分别存进度，略过发布仍保留完整历史', () => {
+    const id = 'AfterTweet_Angel1'
+    const g: Game = { ...day(12), part: 2, phase: 'result', current: 'Angel_1', actionPosts: [id],
+      published: 0, feed: [{ id, day: 12, part: 2, followers: 56000 }, { id, day: 4, part: 2, followers: 1500 }] }
+    const { queue, pinned } = postQueue(c, g)
+    expect(queue.map(({ post, item }) => [post.day, item.public])).toEqual([[12, true], [12, false]])
+    expect(pinned.has(g.feed[1])).toBe(false)
+    const first = structuredClone(transition(g, { type: 'revealPost' }, c))
+    expect(first.published).toBe(1)
+    expect(first.shownPosts).toBeUndefined()
+    const all = transition(first, { type: 'revealPost', all: true }, c)
+    expect(all.published).toBe(2)
+    expect(transition(all, { type: 'revealPost' }, c)).toBe(all)
+    const old = { ...g, published: undefined }
+    expect(transition(old, { type: 'revealPost' }, c)).toBe(old)
+    const skip = transition(first, { type: 'proceed' }, c)
+    expect(skip.published).toBeUndefined()
+    expect(skip.feed).toEqual(g.feed)
+  })
+
+  it('普通直播的收尾画面可读档，不能在收尾时改速或重复结算，特殊结局保留自己的演出', () => {
+    const live: Game = { ...day(1), part: 2, phase: 'live', current: 'Haishin_Day0' }
+    expect(hasEndCard(live)).toBe(true)
+    const off = structuredClone(transition(live, { type: 'control', control: 'end' }, c))
+    expect(off.playback?.offAir).toBe(true)
+    expect(transition(off, { type: 'control', control: 'speed' }, c)).toBe(off)
+    const result = transition(off, { type: 'finishLive' }, c)
+    expect(result.phase).toBe('result')
+    expect(result.playback).toBeUndefined()
+    expect(result.published).toBe(0)
+    expect(transition(result, { type: 'finishLive' }, c)).toBe(result)
+    for (const ending of ['Meta','KowaiInternet','Kyouso','Grand','Sucide','Ginga','DarkAngel','Ideon'])
+      expect(hasEndCard({ ...live, ending: 'Ending_' + ending })).toBe(false)
+    expect(hasEndCard({ ...live, current: 'haishin_horror_day4' })).toBe(false)
+    expect(Object.keys(c.streams).filter(celebration)).toHaveLength(19)
+    for (const icon of ['stream_cho_end', 'CommentIcon', 'icon_bear', 'icon_heart', 'icon_mendako', 'icon_pien_cat', 'icon_tea'])
+      expect(existsSync(root + 'ui/' + icon + '.png')).toBe(true)
+    for (const sound of ['endHaishin', 'haisin_superchat', 'piporo', 'pien', 'renewal', 'stress_down', 'piyo', 'tweet_load', 'tweet_kusorep'])
+      expect(existsSync(root + 'sound/' + sound + '.ogg')).toBe(true)
+  })
+
+  it('普通留言仅删除，黑评减一点压力，重复删除、读档和开读后不能重复生效', () => {
+    const cues = c.streams.Haishin_Day0.cues
+    const bad = cues.findIndex(x => x.bad)
+    const normal = cues.findIndex(x => x.type === 'comment' && !x.bad && !x.reply)
+    const live: Game = { ...newGame(1), phase: 'live', current: 'Haishin_Day0', playback: { ...initialPlayback, pos: bad } }
+    const del = (g: Game, index: number) => transition(g, { type: 'reaction', index }, c)
+    expect(transition(live, { type: 'finishLive' }, c).stats.stress).toBe(15)
+    const first = del(live, normal)
+    expect(first.playback?.removed).toEqual([normal])
+    expect(first.stats).toEqual(live.stats)
+    const loaded = structuredClone(del(first, bad))
+    expect(loaded.stats.stress).toBe(live.stats.stress - 1)
+    expect(del(loaded, bad)).toBe(loaded)
+    expect(del({ ...live, stats: { ...live.stats, stress: 0 } }, bad).stats.stress).toBe(0)
+    const reading = { ...live, playback: { ...initialPlayback, pos: cues.findIndex(x => x.type === 'read') } }
+    expect(del(reading, bad)).toBe(reading)
+    expect(transition(loaded, { type: 'finishLive' }, c).stats.stress).toBe(live.stats.stress + 9)
+  })
+
+  it('直播三档独立控制中文字幕和留言的节奏，回到普通速度不丢进度', () => {
+    const name = 'Haishin_Day0'
+    const stream = c.streams[name]
+    const [line, comment] = stream.cues
+    let p = initialPlayback
+    for (const [speed, ms, delay] of [[1, 3000, 50], [3, 1000, 20], [10, 300, 20]]) {
+      expect(p.speed).toBe(speed)
+      expect(characterDelay(p.speed)).toBe(delay)
+      expect(cueDuration(c, line, p.speed)).toBe(ms + 137)
+      expect(cueDuration(c, comment, p.speed)).toBe(Math.floor(ms / 14) * c.comments[comment.id].length)
+      p = controlLive(stream, name, p, { type: 'control', control: 'speed' })
+    }
+    expect(p).toEqual(initialPlayback)
+    expect(openingSpeed('Zatudan_1', 10)).toBe(10)
+    expect(openingSpeed('Zatudan_1', 99)).toBe(1)
+    expect(openingSpeed('Ending_Ginga_haishin', 10)).toBe(3)
+    expect(openingSpeed('Ending_Grand_haishin', 3)).toBe(1)
+    expect(openingSpeed('Ending_Ideon_haishin', 10)).toBe(1)
+    expect(controlLive(c.streams.Ending_Ideon_haishin, 'Ending_Ideon_haishin', p, { type: 'control', control: 'speed' })).toBe(p)
+  })
+
   it('待读留言保留最近两条，连续回复分开配上动作', () => {
     const name = 'Gamejikkyou_1'
     const stream = c.streams[name]
     const last = stream.cues.findIndex(x => x.type === 'read') - 1
     const multi = stream.cues.findIndex(x => x.replies?.length === 2)
     const indices = stream.cues.map((_, i) => i).filter(i =>
-      i <= last && i !== multi && stream.cues[i].type === 'comment' && !stream.cues[i].bad)
+      i <= last && i !== multi && stream.cues[i].reply)
     let p = { ...initialPlayback, pos: last }
     for (const index of [indices[0], indices[1], multi]) p = controlLive(stream, name, p, { type: 'reaction', index })
     expect(p.selected).toEqual([indices[1], multi])

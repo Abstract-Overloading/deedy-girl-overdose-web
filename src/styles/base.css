@@ -38,10 +38,15 @@ h1,h2,h3,p { margin: 0; font-weight: normal }
 .powered-off { color: white; font-size: 32px }
 .accounts { background: url('/local/ui/login_desktop.png') center/100% 100% }
 .end-blocks { position: absolute; display: flex; gap: 8px; left: 50%; transform: translateX(-50%); bottom: 48px }
+.accounts .end-blocks { z-index: 3 }
 .end-block { width: 32px; height: 40px; background: #1700fe; border: 3px solid white }
 .end-block.achieved { background: white }
-.end-block.current { animation: blink .9s steps(1) infinite }
-.accounts .end-block:is(:hover, :focus-visible) { outline: 4px solid #ff99e6; z-index: 1 }
+:is(.end-extra,.end-shift) { position: absolute; left: calc(100% + 24px); width: 58px; height: 40px; text-align: center;
+  border: 3px dashed #ffd4fa; color: #fff; background: #5739da; font: 26px/34px PixelMplus,monospace }
+.end-shift { left: calc(100% + 92px); width: 68px }
+:is(.end-extra,.end-shift).achieved { color: #471db7; background: #ffafea; border: 3px solid white }
+.end-blocks .current { animation: blink .9s steps(1) infinite }
+.accounts :is(.end-block,.end-extra,.end-shift):is(:hover, :focus-visible) { outline: 4px solid #ff99e6; z-index: 1 }
 .end-tip { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); width: max-content;
   max-width: 900px; background: #fff4ff; border: 3px solid; box-shadow: 5px 5px var(--ink); text-align: center;
   padding: 12px 24px; white-space: pre-line; pointer-events: none }
@@ -53,6 +58,16 @@ h1,h2,h3,p { margin: 0; font-weight: normal }
 .warning-body { padding: 5px 20px 0 78px; white-space: pre-line; font-size: 24px; line-height: 1.36; flex: 1 }
 .gear { position: absolute; top: 80px; left: 30px; width: 40px; height: 40px }
 .gear img { width: 100% }
+.route-mode { position: absolute; right: 34px; top: 36px; display: grid; justify-items: end; gap: 52px }
+.route-mode button { display: flex; align-items: center; gap: 16px; padding: 6px 10px 6px 18px;
+  background: #fff3fd; box-shadow: inset 3px 3px white, inset -3px -3px #bd7fcd, 3px 3px #9d64b0 }
+.route-mode button:hover { background: white }
+.route-mode button span { display: flex; align-items: center; gap: 6px; padding: 4px 6px; font-size: 22px;
+  background: #edddf7; box-shadow: inset 2px 2px #b591ce; color: #755696 }
+.route-mode button span::before { content: ''; width: 20px; height: 24px; background: #fff;
+  box-shadow: inset -2px -2px #b591ce, 2px 2px #b591ce }
+.route-mode button[aria-checked=true] span { flex-direction: row-reverse; background: var(--aqua); color: var(--ink) }
+.route-mode small { font-size: 22px; color: #774489; text-shadow: 1px 1px white }
 .gear:hover, .account:hover img { filter: brightness(1.15) drop-shadow(0 0 6px white) }
 .slots { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; gap: 80px; pointer-events: none }
 .account { display: flex; flex-direction: column; width: 200px; height: 160px; position: relative; align-items: center; justify-content: space-between;

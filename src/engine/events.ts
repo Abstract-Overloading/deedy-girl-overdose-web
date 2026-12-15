@@ -3,6 +3,7 @@ import type { Game } from './game'
 import { calendarEnding, clamp, endingAtNight, finalEnding, keys, morningTopic } from './rules'
 import { answerNeedy, letter, startNeedy } from './needy'
 import { addPosts } from './social'
+import { wakeWithAstra } from './astra'
 
 function apply(g: Game, data: Scene): Game {
   const stats = { ...g.stats }
@@ -197,6 +198,9 @@ export function morning(g: Game, c: Content): Game {
   if (g.used.includes('Angel_6')) return conclude(g, c, 'Ending_DarkAngel')
   if ((day === 25 && g.events.includes('ChipGet_Darkness_2') && stress >= 80) ||
     (day > 25 && day <= 29 && g.events.includes('Scenario_horror_day1_day'))) return horror(g, c)
+  if (g.astraEnabled && g.astra === 'auto' && day < 30) return wakeWithAstra(g)
+  if (g.astraEnabled && g.shift?.step === 'armed' && day < 30)
+    return { ...g, phase: 'shift', shift: { ...g.shift, step: 'offer' } }
   if (day === 3) return scene(g, c, 'Scenario_Yachin')
   if (day === 5) return scene(g, c, 'Event_Wishlist_day1')
   if (day === 6 && g.wish) return scene(g, c, 'Event_Wishlist_day2_' + g.wish)

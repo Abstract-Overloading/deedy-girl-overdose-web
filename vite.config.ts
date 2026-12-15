@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const cache = fileURLToPath(new URL('./local-content/game/', import.meta.url))
 const types: Record<string, string> = {
-  '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf', '.ogg': 'audio/ogg',
+  '.json': 'application/json', '.png': 'image/png', '.ttf': 'font/ttf', '.ogg': 'audio/ogg', '.mp4': 'video/mp4',
 }
 
 // Never import a player's assets into the JS graph or Vite's public directory.
@@ -15,7 +15,8 @@ function mount({ middlewares }: { middlewares: Connect.Server }) {
   middlewares.use('/local', (req, res) => {
     const key = (req.url ?? '').split('?')[0].slice(1)
     const send = (status: number) => { res.statusCode = status; res.end() }
-    if (!/^(?:(?:ui|frames|pictures|sound)\/)?[\w@-]+\.(json|png|ttf|ogg)$/.test(key)) return send(404)
+    if (!/^(?:(?:ui|frames|pictures|sound)\/)?[\w@-]+\.(json|png|ttf|ogg)$/.test(key) &&
+        !/^video\/psyche([1-9]|[12]\d|3[0-2])\.mp4$/.test(key)) return send(404)
     if (!['GET', 'HEAD'].includes(req.method ?? '')) return send(405)
     const file = resolve(cache, key)
     const stat = statSync(file, { throwIfNoEntry: false })

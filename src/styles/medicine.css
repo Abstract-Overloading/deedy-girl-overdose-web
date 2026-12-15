@@ -1,0 +1,27 @@
+.medicine-playback, .medicine-playback video, .medicine-vision, .skip-medicine {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+}
+.medicine-playback { z-index: 90; pointer-events: none }
+.medicine-playback video { object-fit: fill; background: black; image-rendering: auto }
+.skip-medicine { pointer-events: auto; bottom: 47px; height: auto }
+.desktop:has(.medicine-vision) { filter: url(#medicine-vision) }
+.medicine-vision { overflow: hidden }
+.medicine-vision:is(.od,.od2) {
+  background: repeating-linear-gradient(0deg, #fff3, #fff3 1px, #9346de17 2px, transparent 4px);
+  mix-blend-mode: screen;
+}
+.medicine-vision.od3 { background: radial-gradient(ellipse, #ffdef135 45%, #fbf1ff97 100%) }
+.medicine-vision.weed {
+  background: radial-gradient(ellipse, transparent 25%, #4222668c),
+    linear-gradient(128deg, #ff478b40, #ffbd2645, #daff3344, #0cd58040, #1baaff40, #8f1cff45, #ff478b40);
+  background-size: 100% 100%, 200% 200%; animation: rainbow-sweep 6s ease-in-out infinite alternate;
+}
+@keyframes rainbow-sweep { to { background-position: center, 100% 100% } }
+.medicine-vision.weed i {
+  position: absolute; width: 100px; height: 100px; opacity: .75;
+  mask: url('/local/ui/HappyParticle.png') no-repeat; mask-size: 400% 400%;
+}
+.medicine-vision.psyche {
+  background: radial-gradient(ellipse, transparent 30%, #14081d9c),
+    repeating-radial-gradient(circle, #f052b229, #52fefa29 10px, transparent 26px);
+}

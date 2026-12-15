@@ -6,6 +6,7 @@ import { Confirm, Panel, Settings } from './windows'
 import { Jine, Login } from './Jine'
 import { Journey } from './Journey'
 import { Webcam } from './Character'
+import { useMedicine } from './Medicine'
 import { Social } from './Social'
 import { Album } from './Album'
 import { LoadData, type LoadProps } from './LoadData'
@@ -20,6 +21,10 @@ import { Live, MetaStream, Transform } from './Live'
 import { Finale, Rain, SpecialScene } from './FinalScenes'
 import { IdeonSky } from './Headlines'
 import { needyWaiting } from './engine/needy'
+import { AstraDesktop } from './Astra'
+import { ShiftDesktop } from './Shift'
+import { shiftEnding } from './engine/shift'
+import { astraEnding } from './engine/astra'
 
 const sheetIds = ['meds', 'puron', 'hipron', 'happa', 'psyche'] as const
 const journalIds = ['notes1', 'notes2', 'notes3', 'notes4'] as const
@@ -32,14 +37,11 @@ const actions: AppId[] = [...groups, ...sheetIds.slice(1), 'forum', 'dating', 's
 function actionDuration(id: string) {
   if (id === 'InternetPoketterF0Y3') return 15400
   if (id === 'InternetDeai2') return 3300
-  if (id.startsWith('Okusuri') && id.includes('Overdose')) return 8800
   if (/^(Internet2ch|InternetYoutube|EntameGame|Sleep|PlayMakeLove|PlayKimeLove)/.test(id)) return 4400
   return 2200
 }
 const actionSounds: Record<string, string> = {
   EntameGame: 'gamePlay', InternetDeai: 'zugyaaaann', InternetYoutube: 'gosogoso', Internet2ch: 'status_up',
-  OkusuriDaypassOverdose: 'takepill_lv1', OkusuriPuronOverdose: 'takepill_lv2',
-  OkusuriHiPuronOverdose: 'takepill_lv3', OkusuriHappa: 'takepill_lv4',
 }
 const apps: Record<AppId, Config> = {
   login: { title: '登录', icon: 'icon_desktop_youtube', app: 23 },
@@ -82,6 +84,7 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
   const [windows, setWindows] = useState<WindowInfo[]>(g.phase === 'login' ? [] : defaults)
   const [cameraReaction, setCameraReaction] = useState<'idle' | 'waiting' | 'angry'>('idle')
   const [cameraTarget, moveCamera] = useState<{ left: number; top: number }>()
+  const [matchReady, showMatch] = useState(false)
   const [menu, setMenu] = useState(false)
   const [settings, config] = useState(false)
   const [dialog, ask] = useState<{ message: string; yes: () => void }>()
@@ -100,13 +103,14 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
     return index < 0 ? apps[id].title : c.tables.yakujo[5 * (index + 1)].BodyCn
   }
   const active = windows.findLast(w => !w.hidden)?.id
-  const hasJine = windows.some(w => w.id === 'jine' && !w.hidden)
+  const hasJine = g.phase === 'astra' || windows.some(w => w.id === 'jine' && !w.hidden)
   const initial = g.phase === 'login'
   const farewell = g.phase === 'farewell'
-  const cameraEnabled = !initial && !farewell && g.phase !== 'ending'
+  const cameraEnabled = !initial && !farewell && g.phase !== 'ending' && g.phase !== 'astra' && g.phase !== 'shift'
   const ready = canAct(g)
   const incoming = g.phase === 'scene' && g.scene.startsWith('Event_Amecalling_') && g.pending.length > 0
   const overlay = settings || !!dialog || menu || active === 'calendar'
+  const medicine = useMedicine(overlay)
   function confirm(message: string, yes: () => void) {
     setMenu(false)
     ask({ message, yes })
@@ -144,20 +148,23 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
       ready && g.part === 2 ? 'tutorial_night' : ready && g.day === 2 && !g.log.length ? 'tooltip_day2' : ''
   const shownTip = nudge || (silenced !== tip ? tip : '')
   const advance = () => send({ type: 'advance' })
-  const duration = g.pats !== undefined || g.current.startsWith('Odekake') ? null :
+  // At 5x a cold image request can outlast the entire match scene.
+  const waitingForMatch = g.phase === 'acting' && g.current === 'InternetDeai2' && !matchReady
+  useTimer(waitingForMatch ? 6000 : null, () => showMatch(true))
+  const duration = waitingForMatch || medicine.active || g.pats !== undefined || g.current.startsWith('Odekake') ? null :
     options.reduced ? 2100 : actionDuration(g.current)
   const autoDelay = incoming ? 1100 : g.pending.length ? (g.history.length ? 1120 : 2700) :
     g.phase === 'memory' ? 5200 : g.phase === 'acting' ? duration : g.phase === 'nextDay' ? 1800 :
       g.phase === 'scene' && !g.choices.length ? (g.resume === 'free' ? 480 : 3200) :
       ['beforeStream', 'goodnight'].includes(g.phase) ? 1400 : null
-  useTimer(overlay || autoDelay == null ? null : autoDelay / options.speed, advance, g)
+  useTimer(autoDelay == null ? null : autoDelay / options.speed, advance, g, overlay)
   useTimer(cameraEnabled && cameraReaction === 'waiting' ? 300 : null, () => {
     setWindows(ws => focus(ws, 'camera'))
     setCameraReaction('angry')
   })
   useTimer(cameraReaction === 'angry' ? 1800 : null, () => setCameraReaction('idle'))
-  useTimer(!overlay && g.phase === 'acting' && g.current === 'InternetPoketterF0Y3' ?
-    (options.reduced ? 0 : 2200) / options.speed : null, () => setWindows(ws => focus(ws, 'search')))
+  useTimer(g.phase === 'acting' && g.current === 'InternetPoketterF0Y3' ?
+    (options.reduced ? 0 : 2200) / options.speed : null, () => setWindows(ws => focus(ws, 'search')), g.current, overlay)
   useTimer(nudge ? 2600 : null, () => notify(''), nudge)
   const timedText = g.phase === 'free' && (g.scene === 'YamiHi_SukiHi_4' || g.scene === 'Event_Suki10')
   useTimer(timedText && !overlay ? 6000 : null, () => send({ type: 'write' }), g.scene)
@@ -205,6 +212,7 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
   }, [g.phase, g.scene, g.resume])
   useEffect(() => {
     const phase = g.phase
+    if (phase !== 'acting') showMatch(false)
     if (phase === 'farewell') setWindows([])
     if (phase === 'letter') setWindows(ws => focus(ws, 'jine'))
     if (phase === 'intro' || phase === 'morning') setWindows(defaults)
@@ -228,10 +236,12 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
+      if (g.phase === 'astra' || g.phase === 'shift' || g.phase === 'ending') return
       if (e.key === 'Escape') {
         if (settings) config(false)
         else if (dialog) ask(undefined)
         else if (menu) setMenu(false)
+        else if (['live', 'transform', 'result', 'acting', 'nextDay'].includes(g.phase) && active !== 'calendar') return
         else if (shownTip) { hideTip(tip); notify('') }
         else if (active) hideWindow(active, 'minimize')
         return
@@ -240,7 +250,7 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
         if (g.phase === 'result') send({ type: 'proceed' })
-        else if (autoDelay !== null) advance()
+        else if (autoDelay !== null || medicine.active) advance()
         else if (initial) open('login')
       }
     }
@@ -265,13 +275,13 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
         {pictureError && <div role="alert">浏览器未能保存图片收集记录</div>}
       </div>
       case 'search': return <SearchResults />
-      case 'dating': return <Dating />
+      case 'dating': return <Dating ready={matchReady} onReady={() => showMatch(true)} />
       case 'forum': return <Forum />
       case 'meds': case 'puron': case 'hipron': case 'happa': case 'psyche':
         return <Medicine index={sheetIds.indexOf(id)} />
       case 'login': return <Login />
       case 'jine': return <Jine visible={hasJine} login={() => open('login')} />
-      case 'camera': return <Webcam angry={cameraReaction === 'angry'} />
+      case 'camera': return <Webcam angry={cameraReaction === 'angry'} medicineFrame={medicine.frame} />
       case 'status': return <Status />
       case 'social': return <Social />
       case 'pet': return <button className="postpet" aria-label="查看邮件" onClick={() => open('mail')}>
@@ -348,11 +358,16 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
       <img src={ui('icon_desktop_text')} alt="" /><span>{titleFor(id)}</span>
     </button>
   }
+  const midnight = g.phase === 'shift' && (g.shift?.step === 'offer' || g.shift?.step === 'ready')
+  const wallpaper = midnight ? 'night' : clocks[g.part]
   return <div className="desktop">
     {g.phase === 'live' && g.ending === 'Ending_Ideon' ? <IdeonSky /> :
       ['left', 'right'].map(side => <div key={side} className={'side ' + side}
-        style={{ backgroundImage: 'url(' + ui('bg_side_bar_' + clocks[g.part] + '2') + ')' }} />)}
-    <div className="workspace" inert={g.phase === 'ending'}>
+        style={{ backgroundImage: 'url(' + ui('bg_side_bar_' + wallpaper + '2') + ')' }} />)}
+    {g.phase === 'astra' && <AstraDesktop />}
+    {g.phase === 'shift' && g.shift && <ShiftDesktop shift={g.shift} />}
+    {medicine.layer}
+    {g.phase !== 'astra' && g.phase !== 'shift' && g.ending !== astraEnding.Id && g.ending !== shiftEnding.Id && <div className="workspace" inert={g.phase === 'ending'}>
       {!farewell && groups.map(shortcut)}
       {g.slot !== 0 && !farewell && <>
         {journalIds.slice(0, g.journalCount ?? 0).map((id, i) => journal(id, journalPositions[i]))}
@@ -412,7 +427,7 @@ export default function Desktop({ toTitle, shutdown, saves, onLoad }: DesktopPro
       <SpecialScene close={toTitle} />
       {settings && <Settings close={() => config(false)} />}
       {dialog && <Confirm message={dialog.message} yes={dialog.yes} no={() => ask(undefined)} />}
-    </div>
+    </div>}
     {g.phase === 'nextDay' && <button className="next-day" onClick={advance}>
       <span>DAY {g.day}</span><b>▶</b><span>DAY {g.day + 1}</span></button>}
     {g.phase === 'ending' && <Finale close={toTitle} />}

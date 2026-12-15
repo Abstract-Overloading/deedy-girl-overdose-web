@@ -1,0 +1,87 @@
+.astra-ad,.astra-option { display: flex; align-items: center; justify-content: center; gap: 12px;
+  background: #ecfaff; border: 2px solid var(--ink); box-shadow: 3px 3px #a896ed; font-size: 22px }
+.astra-ad { flex: none; margin: 8px 0; padding: 7px 12px; font-size: 20px }
+.astra-ad b { font-weight: normal; margin-left: auto; color: white; background: var(--ink); padding: 1px 7px }
+.astra-option { width: fit-content; padding: 8px 18px; cursor: var(--hand), pointer }
+.astra-option input { width: 24px; height: 24px; accent-color: var(--ink) }
+.astra-reminder { color: #8649ad; font-size: 18px; margin-left: auto; margin-right: 20px }
+.astra-ad i,.astra-option i { width: 24px; height: 24px; background: var(--ink);
+  clip-path: polygon(42% 0,58% 0,58% 24%,76% 24%,76% 42%,100% 42%,100% 58%,76% 58%,76% 76%,58% 76%,58% 100%,42% 100%,42% 76%,24% 76%,24% 58%,0 58%,0 42%,24% 42%,24% 24%,42% 24%) }
+.astra-option:disabled { opacity: .48 }
+.astra-ad[aria-pressed=true],.astra-option[aria-pressed=true],.astra-option:has(:checked) { background: #a5f6ee }
+.astra-ad:hover,.astra-option:hover:not(:disabled) { background: #ffd4f8 }
+.detail:has(.astra-option) { gap: 21px }
+.read b { display: block; padding: 0 6px; background: var(--ink); color: white; font-weight: normal }
+
+/* The usual desktop and JINE give way to a second login session. */
+.astra-desk,.astra-desk.final-story { background-color: #bdeefb;
+  background-image: radial-gradient(#9ba5f1 1.5px, transparent 2px),linear-gradient(135deg,#d7f9ff,#bab3fa);
+  background-size: 8px 8px,100% 100%; --accent: #a5f6ee }
+.astra-desk.copied { background-color: #fa9ee6; --accent: #ffbdeb;
+  background-image: radial-gradient(#f0a4e5 1.5px, transparent 2px),linear-gradient(135deg,#ffe7ff,#c1b2ff) }
+.astra-desk::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  border-block: 18px solid var(--ink); opacity: .78; background: repeating-linear-gradient(135deg,var(--accent) 0 14px,var(--ink) 14px 28px)
+  top/100% 14px no-repeat, repeating-linear-gradient(135deg,var(--accent) 0 14px,var(--ink) 14px 28px) bottom/100% 14px no-repeat }
+.astra-time { position: absolute; right: 12px; top: 12px; color: #fff; padding: 2px 12px;
+  background: #452ab7cf; font: 24px PixelMplus, monospace }
+.astra-identity { height: 100%; padding: 22px 30px; background: #fffaff; display: flex; flex-direction: column;
+  align-items: center; justify-content: space-between; text-align: center; font-size: 24px }
+.astra-bot { width: 86px; height: 80px }
+.astra-identity > div:first-child,.astra-receipt header { display: flex; align-items: center; gap: 24px; font-size: 32px; text-align: left }
+.astra-identity > div:first-child { width: 100%; justify-content: center; border-bottom: 3px dotted #d3b2f4; padding-bottom: 12px }
+.astra-identity small,.astra-receipt small { display: block; font-size: 20px; color: #7e56af }
+.astra-identity .astra-option { margin: 0 auto 6px; padding: 10px 28px; font-size: 24px }
+.astra-owner { width: 100%; display: flex; justify-content: space-between; padding: 9px 18px; background: var(--accent) }
+.astra-owner b { font-weight: normal }
+.astra-match { display: flex; align-items: center; gap: 12px; font-size: 19px }
+.astra-match img { width: 70px; height: 70px; object-fit: contain }
+.astra-match img:last-of-type { animation: astra-copy .36s .25s steps(6) backwards }
+.astra-match i { font-style: normal; color: #8257c7; animation: astra-transfer .25s steps(3) }
+.astra-log-nav { display: flex; align-items: center; justify-content: space-between; padding: 6px 20px;
+  background: #fff6fe; border-bottom: 2px dotted #a484e9; font-size: 20px }
+.astra-log-nav button { background: #d9f2ff; padding: 3px 10px; border: 2px solid var(--ink) }
+.astra-log-nav button:hover { background: var(--p) }
+.astra-chat:has(.stickers) .msg { margin: 19px 0 }
+.astra-chat:has(.stickers) .timestamp { margin-bottom: 19px }
+@keyframes astra-transfer { from { clip-path: inset(0 100% 0 0) } }
+@keyframes astra-copy { from { opacity: 0; transform: translateX(-36px) } }
+.astra-chat .replies { height: 147px; justify-content: center; padding: 12px 22px }
+.astra-chat .replies.stickers { height: 364px; grid-template-columns: repeat(4,84px); gap: 4px 34px; padding: 8px 0 }
+.astra-chat .stickers :is(button,img) { width: 84px; height: 84px }
+.astra-chat .stickers button { opacity: .86 }
+.astra-chat .stickers button:is(:hover,:focus-visible) { opacity: 1; background: #ffd7f1 }
+.astra-chat .reply { font-size: 24px; padding: 8px 16px }
+.astra-renew { align-self: stretch; background: var(--p); box-shadow: inset 4px 4px #fff, inset -4px -4px #6145bf;
+  font-size: 42px; line-height: 1.3; padding: 12px; animation: astra-expand .45s steps(7) }
+.astra-renew:hover { background: #e2ff8c }
+.astra-renew small { display: block; font-size: 17px }
+@keyframes astra-expand { from { clip-path: inset(28% 0 28% 82%) } to { clip-path: inset(0) } }
+.receipt-chat .msg { margin: 36px 0 }
+.receipt-chat .timestamp { margin-top: 16px }
+.receipt-chat .bubble { font-size: 26px }
+.astra-receipt { position: absolute; top: 76px; left: 60px; width: 624px; height: 908px; padding: 46px 50px;
+  color: #472b99; background: #fffdf8; box-shadow: 12px 14px #603f9940; text-align: center;
+  display: flex; flex-direction: column; justify-content: space-between; animation: astra-print .65s steps(14) }
+.astra-receipt::before,.astra-receipt::after { content: ''; position: absolute; height: 10px; left: 0; right: 0;
+  background: linear-gradient(135deg, transparent 7px,#fffdf8 7px) left/20px 100%,
+    linear-gradient(-135deg, transparent 7px,#fffdf8 7px) right/20px 100% }
+.astra-receipt::before { top: -9px }
+.astra-receipt::after { bottom: -9px; transform: rotate(180deg) }
+.astra-receipt header { justify-content: center; font-family: PixelMplus,Zpix,monospace }
+.astra-receipt h2 { font-size: 39px; letter-spacing: 6px; padding: 12px 0; border-block: 3px dashed }
+.astra-receipt > div:not(.astra-seal) { display: flex; justify-content: space-between; align-items: center }
+.astra-receipt b { font-weight: normal }
+.astra-payer { font-size: 30px; border-top: 3px dashed; padding-top: 22px }
+.astra-sign button { display: grid; justify-items: center; font-size: 17px; text-decoration: underline; padding: 2px 6px }
+.astra-sign button:hover,.astra-sign button[aria-pressed=true] { background: #ffe5f9 }
+.astra-sign img { width: 98px; height: 98px; object-fit: contain }
+.signature-source .sticker { outline: 3px dashed var(--ink); outline-offset: 5px; background-color: #fff8 }
+.receipt-chat:has(.signature-source) .history { padding: 28px 36px }
+.receipt-chat:has(.signature-source) .sticker { width: 156px; height: 156px }
+.astra-seal { position: absolute; right: 185px; top: 538px; font-size: 36px; letter-spacing: 4px; padding: 4px 12px;
+  border: 6px double; color: #de4278; transform: rotate(-11deg); animation: astra-stamp .22s .65s steps(4) backwards }
+.astra-receipt footer { padding-top: 28px; border-top: 3px dashed; line-height: 1.7; font-size: 24px }
+.astra-receipt strong { display: block; font-weight: normal; color: #c73271; font-size: 28px }
+.astra-receipt .retro { margin: 0 auto }
+@keyframes astra-print { from { clip-path: inset(0 0 100%) } to { clip-path: inset(0) } }
+@keyframes astra-stamp { from { transform: scale(1.8) rotate(-11deg); opacity: 0 } }

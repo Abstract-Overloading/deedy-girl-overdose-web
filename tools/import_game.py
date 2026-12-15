@@ -29,7 +29,7 @@ game_start gamePlay Click click_error window_close pop_tooltip pop_tutorial
 Notification jine_recieve jine_send_stamp tweet_change_top tweet_load twitter Train
 command_execute status_down status_up status_showdiff stress_down stress_up_lv1
 renewal purudown result_start endHaishin haisin_superchat day_start InternetOverdose8bit
-event_happy event_emo event_yami event_kincho chime charin kakiin piporo piyo
+event_happy event_emo event_yami event_kincho chime charin kakiin piporo piyo pien
 kirarin InternetOverdose internetoverdose_offvocal internetoverdose_offvocal_sabi
 ending_grand endng_normal ending_dead Mail LINE_Call Error Trash bank bluescreen
 zugyaaaann gosogoso takepill_lv1 takepill_lv2 takepill_lv3 takepill_lv4 heartbeat tweet_kusorep
@@ -235,7 +235,7 @@ def export_ui(env):
             if obj.type.name != 'Texture2D':
                 continue
             name = texture_key(obj)
-            if name.startswith('stream_') and name not in ('stream_cho_body', 'stream_cho_meta'):
+            if name.startswith('stream_') and name not in ('stream_cho_body', 'stream_cho_meta', 'stream_cho_end'):
                 continue
             if not safe(name) or name.startswith(('bank_', 'sactx-', 'firework_', 'LDR_', 'Medium', 'kyouizon_')):
                 continue
@@ -328,7 +328,9 @@ def clip(file):
                 continue
             t = obj.read_typetree()
             name = t['m_Name']
-            if not safe(name) or (file.name.startswith('defaultlocalgroup') and name != 'BankAnimation_Chn'):
+            if not safe(name):
+                continue
+            if file.name.startswith('defaultlocalgroup') and name != 'BankAnimation_Chn' and not re.fullmatch(r'stream_ame_drag_[abcdg]', name):
                 continue
             m = t['m_MuscleClip']
             mapping = t['m_ClipBindingConstant']['pptrCurveMapping']
@@ -360,6 +362,35 @@ def animations(files):
     return len(result)
 
 
+def medicine_movies(data):
+    """Read only the named, silent MP4 clips from the player's local resource stream."""
+    env = UnityPy.load(str(data / 'resources.assets'))
+    exported = set()
+    with (data / 'resources.resource').open('rb') as stream:
+        for obj in env.objects:
+            if obj.type.name != 'VideoClip':
+                continue
+            clip = obj.read_typetree()
+            name = clip['m_Name'].lower()
+            if not re.fullmatch(r'psyche([1-9]|[12][0-9]|3[0-2])', name):
+                continue
+            ref = clip['m_ExternalResources']
+            if ref['m_Source'] != 'resources.resource' or not 0 < ref['m_Size'] <= 32 * 1024 * 1024:
+                raise ValueError(f'无法读取本地过场 {name}')
+            stream.seek(ref['m_Offset'])
+            movie = stream.read(ref['m_Size'])
+            if len(movie) != ref['m_Size'] or movie[4:8] != b'ftyp':
+                raise ValueError(f'过场数据不完整 {name}')
+            path = OUT / 'video' / (name + '.mp4')
+            temp = path.with_suffix('.tmp')
+            temp.write_bytes(movie)
+            publish(temp, path)
+            exported.add(name)
+    if len(exported) != 32:
+        raise ValueError(f'过场片段不完整，已找到 {len(exported)} / 32')
+    return len(exported)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', nargs='?', type=Path, default=ROOT.parent / 'NEEDY GIRL OVERDOSE')
@@ -380,7 +411,7 @@ def main():
         sys.exit('第一次导入需要 .NET SDK，请先安装再重试。')
     if args.only in (None, 'audio') and not shutil.which('ffmpeg'):
         sys.exit('未找到 ffmpeg，请先将其加入 PATH。')
-    for folder in ('frames', 'ui', 'sound', 'pictures'):
+    for folder in ('frames', 'ui', 'sound', 'pictures', 'video'):
         (OUT / folder).mkdir(parents=True, exist_ok=True)
     report_file = OUT / 'catalog.json'
     fingerprint = sha256((aa / 'catalog.json').read_bytes()).hexdigest()
@@ -414,7 +445,8 @@ def main():
         print('streams', info['streams'], 'events', info['events'], flush=True)
     if not args.only or args.only == 'animation':
         info['animation'] = animations([p for p in bundles if p.name.startswith(('streamameanimation_', 'streamchoanimation_', 'defaultlocalgroup_'))])
-        print('animation', info['animation'])
+        info['medicineMovies'] = medicine_movies(d)
+        print('animation', info['animation'], 'medicineMovies', info['medicineMovies'])
     write_json('catalog', info)
 
 

@@ -2,35 +2,53 @@
 .transform > span { position: absolute; bottom: 8px; right: 10px; font-size: 18px; color: white;
   background: #321861bb; padding: 4px 12px; border: 2px solid white }
 .broadcast { position: absolute; inset: 0; background: url('/local/ui/haisin.png') center/100% 100% }
-.live-url { position: absolute; top: 16px; left: 162px; font-size: 18px; color: #ab91c6 }
 .video { position: absolute; top: 86px; left: 55px; width: 696px; height: 454px }
-.on-air { position: absolute; top: 14px; left: 12px; color: white; background: #ff4571; font-size: 18px; padding: 2px 8px }
-.subtitle { position: absolute; bottom: 10px; left: 4%; width: 92%; color: #fff; font-size: 26px; white-space: pre-line; line-height: 1.4;
-  padding: 5px 10px; background: #351077b5; overflow-wrap: anywhere; animation: appear .15s ease-out }
-.video-title { position: absolute; left: 56px; top: 555px; width: 692px; font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.video-detail { position: absolute; left: 56px; top: 625px; font-size: 20px; color: var(--ink2) }
-.creator { position: absolute; top: 684px; left: 58px; display: flex; align-items: center; gap: 16px; font-size: 22px }
-.comments-title { position: absolute; top: 102px; left: 800px; font-size: 20px }
-.comments { position: absolute; left: 779px; top: 141px; width: 401px; height: 441px; padding: 8px; overflow-y: auto }
-.comment { width: 100%; display: flex; gap: 9px; padding: 8px; font-size: 20px; align-items: flex-start; text-align: left; margin-bottom: 4px;
+.video .character { position: relative }
+.end-card { position: absolute; inset: 0; width: 100%; height: 100% }
+.superchat-gift { position: absolute; width: 100px; height: 100px; margin: -50px; pointer-events: none;
+  animation: gift-rise .2s ease-out forwards, gift-grow .4s ease-out forwards, gift-shake .2s .4s 10,
+    gift-fall .4s 2.4s ease-in forwards }
+@keyframes gift-rise { to { translate: 0 -60px } }
+@keyframes gift-grow { to { scale: 1.5 } }
+@keyframes gift-shake { 25% { rotate: 20deg } 75% { rotate: -20deg } }
+@keyframes gift-fall { from { translate: 0 -60px; scale: 1.5 } to { translate: 0 394px; scale: .5 } }
+.subtitle { position: absolute; bottom: 55px; left: 50%; transform: translate(-50%,50%); width: max-content; max-width: 94%;
+  color: #fff; font-size: 24px; white-space: pre-line; line-height: 1.35; padding: 3px 12px; background: #4d23cfcc; overflow-wrap: anywhere }
+.subtitle:empty { display: none }
+.video-anti { position: absolute; top: 29px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 620px;
+  display: flex; align-items: center; gap: 16px; padding: 20px; font-size: 24px; text-align: left; white-space: pre-line; background: #fdf1ff }
+.video-anti img { width: 51px; height: 51px; flex: none }
+.video-title { position: absolute; left: 63px; top: 561px; width: 688px; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.video-detail { position: absolute; left: 63px; top: 626px; font-size: 20px; color: var(--ink2) }
+.comments { position: absolute; left: 783px; top: 140px; width: 398px; height: 440px; overflow-y: auto }
+.broadcast .comments.closed { background: #ccc }
+.broadcast .comments::-webkit-scrollbar { width: 20px }
+.comment, .selected-comments button { width: 100%; display: flex; gap: 6px; padding-left: 10px; font-size: 24px; line-height: 30px; align-items: center; text-align: left;
   overflow-wrap: anywhere; animation: appear .18s linear }
-.comment img { flex: none; width: 32px; height: 32px }
-.comment .trash { width: 22px; height: 26px; margin-left: auto }
-.comment.bad:hover { background: #ffbdd4 }
-.subtitle.anti { color: #ffaceb; background: #260c48f0 }
-.rainbow i { height: 10px; display: block; margin-bottom: 3px }
+.broadcast .comment { max-width: 380px; position: relative }
+.broadcast .comment img, .selected-comments img { flex: none; width: 16px; height: 16px }
+.broadcast .comment span, .selected-comments span { max-width: 296px }
+.broadcast .comment .trash { position: absolute; left: 334px; top: 2px; width: 22px; height: 26px; visibility: hidden }
+.comment:is(:hover,:focus-visible) .trash { visibility: visible }
+.comment.removed span { opacity: 0; transition: opacity .4s ease-out }
+.rainbow i { width: min(100%, 380px); height: 10px; display: block }
 .broadcast.inverted { filter: invert(1) }
-.comment.paid { background: var(--paid); border: 2px solid #30205660; color: #28163e }
-.comment.paid:hover, .comment.picked { border-color: var(--ink); background: #ffdf7f }
-.live-controls { position: absolute; right: 25px; top: 96px; display: grid; gap: 12px }
-.live-controls button { width: 150px; font-size: 21px }
-.selected-title { position: absolute; top: 789px; left: 56px }
-.selected-comments { position: absolute; top: 755px; left: 242px; width: 938px; height: 108px; display: flex; gap: 14px }
-.selected-comments button { flex: 1; height: 100%; border: 2px solid var(--ink2); background: #9cfaef; padding: 7px;
-  font-size: 19px; overflow: hidden }
-.selected-comments button:disabled { background: #eedbff; border-style: dashed }
-.live-progress { position: absolute; bottom: 1px; left: 0; width: 100%; height: 5px; background: #f4dbed }
-.live-progress i { height: 100%; background: #fc67ae; display: block; transition: width .3s }
+.comment.paid { background: var(--paid) }
+.comment.paid:is(:hover,:focus-visible):enabled { background: #faff8d }
+.comment.picked { color: #e75252; transition: color .4s }
+.live-controls { position: absolute; left: 784px; top: 59px; width: 380px; display: grid; grid-template-columns: 160px 200px; gap: 12px 20px; color: var(--ink) }
+.live-controls button { width: 100%; height: 30px; font-size: 16px }
+.live-controls .live-speed { grid-column: span 2; font-size: 20px }
+.live-speed.teaching { animation: teach-speed 1s 4 }
+@keyframes teach-speed { from { box-shadow: inset 0 0 0 20px #ff606000 } to { box-shadow: inset 0 0 0 20px #ff606044 } }
+.tutorial.live-help { left: 780px; top: 154px; bottom: auto; width: 384px; font-size: 20px }
+.selected-title { position: absolute; top: 798px; left: 60px; font-size: 20px }
+.selected-comments { position: absolute; top: 758px; left: 440px; width: 740px; height: 100px; display: grid;
+  grid-template-columns: 360px 360px; gap: 20px; background: url('/local/ui/yomuCommentBox.png') center / 100% 100% }
+.selected-comments button { height: 100%; overflow: hidden }
+.selected-comments button:enabled:hover { background: #ffbdd455 }
+.live-progress { position: absolute; top: 415px; left: 20px; width: 656px; height: 4px; background: white; pointer-events: none }
+.live-progress i { height: 100%; background: #e75252; display: block; transition: width .3s }
 .broadcast.dark { background-image: url('/local/ui/haisin_dark.png'); color: #f2cdff }
 .meta-stream { background: #12062ae6; z-index: 195 }
 .meta-cast { position: absolute; inset: 0; background: url('/local/ui/haisin.png') center / 100% 100% }

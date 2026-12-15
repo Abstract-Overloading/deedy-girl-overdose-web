@@ -3,8 +3,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { indexContent, type Content } from '../../src/content'
 import { archiveDay, newGame, transition, type Game, type GameEvent } from '../../src/engine/game'
 import { actionIds, canAct, groups } from '../../src/engine/rules'
-import { checkpoint, type Slot } from '../../src/engine/save'
+import { checkpoint, restoreSaves, rewind, type Slot } from '../../src/engine/save'
 import { enterNight, morning } from '../../src/engine/events'
+import { astraEnding, canTryAstra } from '../../src/engine/astra'
+import { shiftEnding } from '../../src/engine/shift'
+import { broadcastFor } from '../../src/engine/broadcast'
 
 const root = 'local-content/game/'
 const data = (name: string) => JSON.parse(readFileSync(root + name + '.json', 'utf8'))
@@ -114,7 +117,112 @@ describe.skipIf(!existsSync(root + 'story.json'))('结局与存档', () => {
   it('收集条件只包含 24 格，另外覆盖两条特殊路线', () => {
     const tested = Object.keys(routes).map(name => 'Ending_' + name)
     expect(new Set(tested)).toEqual(new Set([...c.endingOrder, 'Ending_NetShut']))
-    expect(new Set([...tested, 'Ending_Completed'])).toEqual(new Set(Object.keys(c.endings)))
+    expect(new Set([...tested, 'Ending_Completed'])).toEqual(new Set(c.tables.Ending.map(row => row.Id)))
+    expect(new Set([...tested, 'Ending_Completed', astraEnding.Id, shiftEnding.Id])).toEqual(new Set(Object.keys(c.endings)))
+    expect(c.endingOrder).not.toContain(astraEnding.Id)
+    expect(c.endingOrder).not.toContain(shiftEnding.Id)
+  })
+
+  it('原版模式默认关闭代班入口，委托、开场白和验证也不能绕过开关', () => {
+    const original: Game = { ...newGame(1), day: 2, part: 0, phase: 'free', pending: [],
+      history: [{ day: 2, part: 0, sticker: true, fromMe: true, id: 'love' }] }
+    const search = next(run(original, { type: 'command', id: 'InternetPoketterF0Y3' }))
+    expect(canTryAstra(search)).toBe(false)
+    expect(run(search, { type: 'astra', action: 'trial' })).toBe(search)
+    const stale: Game = { ...original, astra: 'standby' }
+    expect(run(stale, { type: 'command', id: 'SleepToTomorrow3', delegate: true })).toBe(stale)
+    expect(broadcastFor({ ...original, astra: 'script', current: 'Zatudan_1' }, c).cues[0].id).not.toBe('Astra_open')
+    const verify: Game = { ...original, phase: 'astra', astra: 'verify' }
+    expect(run(verify, { type: 'astra', action: 'verify' })).toBe(verify)
+    expect(run(verify, { type: 'sticker', id: 'love' })).toBe(verify)
+    expect(morning({ ...original, astra: 'auto' }, c).phase).not.toBe('astra')
+  })
+
+  it('旧档按剧情归类，日初与最新进度同模式，旧副本不会覆盖重开进度', () => {
+    const legacy = (day: number, extra: Partial<Game> = {}) => {
+      const g = { ...newGame(1), day, ...extra }
+      Reflect.deleteProperty(g, 'astraEnabled')
+      return g
+    }
+    const plain = checkpoint(undefined, legacy(8))
+    const old = checkpoint(checkpoint(undefined, legacy(1)), legacy(4, { phase: 'astra', astra: 'verify' }))
+    const both = restoreSaves([plain, old])
+    expect(both.original[1].latest).toMatchObject({ day: 8, astraEnabled: false })
+    expect(both.extra[1].latest).toMatchObject({ day: 4, astraEnabled: true, astra: 'verify' })
+    expect(rewind(both.extra[1], 1).latest.astraEnabled).toBe(true)
+    const after = checkpoint(undefined, legacy(6, { history: [{ id: 'Astra_back', day: 4, part: 0 }] }))
+    expect(restoreSaves([after]).extra[1].latest.day).toBe(6)
+    const fresh = checkpoint(undefined, newGame(1, true))
+    for (const order of [[old, fresh], [fresh, old]]) expect(restoreSaves(order).extra[1]).toEqual(fresh)
+  })
+
+  it('Astra 只接受实际搜索后的委托，普通开播和亲自安慰均可避开结局', () => {
+    const start: Game = { ...newGame(1, true), day: 2, part: 1, phase: 'free', pending: [],
+      history: [{ day: 2, part: 0, sticker: true, fromMe: true, id: 'love' }] }
+    const trial = { type: 'astra', action: 'trial' } as const
+    const plan = { type: 'command', id: 'Zatudan_1', delegate: true } as const
+    expect(run(start, trial)).toBe(start)
+    const result = next(run(start, { type: 'command', id: 'InternetPoketterF0Y3' }))
+    expect(canTryAstra(result)).toBe(true)
+    expect(canTryAstra({ ...result, slot: 0 })).toBe(false)
+    expect(canTryAstra({ ...result, history: [] })).toBe(false)
+    expect(run(run(result, trial), trial).astra).toBeUndefined()
+    const normal = run(read(run(result, { type: 'proceed' })), { type: 'seen' })
+    expect(run(normal, plan)).toBe(normal)
+    const evening = run(read(run(run(result, trial), { type: 'proceed' })), { type: 'seen' })
+    const personal = next(run(evening, { ...plan, delegate: false }))
+    expect(broadcastFor(personal, c).cues[0].id).not.toBe('Astra_open')
+    const live = next(run(evening, plan))
+    expect(broadcastFor(live, c).cues[0].id).toBe('Astra_open')
+    expect(broadcastFor(structuredClone(live), c)).toEqual(broadcastFor(live, c))
+    const ask = read(run(run(live, { type: 'finishLive' }), { type: 'proceed' }))
+    expect(ask.choices).toEqual(['Astra_me', 'Astra_comfort'])
+    expect(canAct(ask)).toBe(false)
+    expect(next(answer(ask, 0)).astra).toBeUndefined()
+    const day3 = next(next(answer(ask, 1)))
+    expect(day3).toMatchObject({ day: 3, scene: 'Scenario_Yachin', astra: 'standby' })
+    expect(day3.history.find(m => m.id === 'Astra_comfort')?.auto).toBe(true)
+  })
+
+  it('整天秒回后可以用首枚表情取回身份，回档后也能让 Astra 复制表情并走到续费', () => {
+    const noon: Game = { ...newGame(2, true), day: 3, part: 0, phase: 'free', pending: [], astra: 'standby',
+      history: ['zzz', 'ok'].map(id => ({ day: 2, part: 0, sticker: true, fromMe: true, id })) }
+    const sleep = { type: 'command', id: 'SleepToTomorrow3', delegate: true } as const
+    const verify = { type: 'astra', action: 'verify' } as const
+    const renew = { type: 'astra', action: 'renew' } as const
+    const wake = (g: Game, delegate: boolean) => {
+      const night = read(run(next(run(g, { ...sleep, delegate })), { type: 'proceed' }))
+      return next(night.phase === 'scene' ? next(night) : night)
+    }
+    expect(run(noon, verify)).toBe(noon)
+    expect(run(noon, renew)).toBe(noon)
+    expect(run(noon, { ...sleep, id: 'SleepToNight2' })).toBe(noon)
+    expect(wake(noon, false).phase).not.toBe('astra')
+    const start = wake(noon, true)
+    expect(start).toMatchObject({ day: 4, phase: 'astra', astra: 'verify' })
+    expect(run(start, verify)).toBe(start)
+    const wrong = read(run(read(start), { type: 'sticker', id: 'ok' }))
+    expect(wrong.astra).toBe('verify')
+    const human = next(read(run(wrong, { type: 'sticker', id: 'zzz' })))
+    expect(human.astra).toBeUndefined()
+    expect(human.ending).toBe('')
+    expect(human.scene).toBe(wake(noon, false).scene)
+    const save = checkpoint(checkpoint(checkpoint(undefined, noon), start), human)
+    const reset = rewind(structuredClone(save), 4)
+    const echo = run(read(reset.latest), verify)
+    expect(echo.history.at(-1)).toMatchObject({ auto: true, sticker: true, id: 'zzz' })
+    expect(run(echo, verify)).toBe(echo)
+    const bought = read(next(read(echo)))
+    const features = answer(bought, 0)
+    const bill = run(features, { type: 'answer', id: 'Astra_role' })
+    expect(run(bill, renew)).toBe(bill)
+    const final = run(read(structuredClone(bill)), renew)
+    expect(final).toMatchObject({ phase: 'ending', ending: 'Ending_Astra', pending: [], choices: [] })
+    expect(final.history.slice(-5).map(m => c.lines[m.id].BodyCn)).toEqual([
+      'P酱，我买了个 GPT 账号！', '用来写直播企划吗？', '它会写企划，会安慰我，还能24小时秒回我的消息。', '那我以后负责什么？', '续费。',
+    ])
+    expect(rewind(save, 3).latest).toEqual(noon)
+    expect(run(final, renew)).toBe(final)
   })
 
   it.each(Object.keys(routes))('从新存档通过玩家操作抵达 %s', name => {

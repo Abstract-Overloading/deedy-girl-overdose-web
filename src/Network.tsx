@@ -3,11 +3,12 @@ import { useEnv, useGame, useTimer } from './context'
 import { ui } from './content'
 import { actionIds, learn } from './engine/rules'
 import { audience } from './engine/social'
+import { canTryAstra } from './engine/astra'
 import { ActionButton } from './ActionButton'
 import { effect } from './sound'
 
 const profiles = ['dog', 'cameraman', 'horse', 'beetle', 'robot', 'gorilla']
-export function Dating() {
+export function Dating({ ready, onReady }: { ready: boolean; onReady: () => void }) {
   const { g } = useGame()
   const { content: c, options } = useEnv()
   const [person, change] = useState((g.day + g.log.length) % profiles.length)
@@ -20,9 +21,9 @@ export function Dating() {
   })
   return <div className="dating">
     <div className="profiles">
-      {(swiping || matching) && <img src={ui('tinder_' + (matching ? 'match' : profiles[(person + 1) % profiles.length]))}
-        alt={matching ? '匹配成功' : ''} />}
-      <img key={person} className={matching ? 'match' : swiping ? 'swipe' : undefined}
+      {matching ? <img src={ui('tinder_match')} alt="匹配成功" onLoad={onReady} onError={onReady} /> :
+        swiping && <img src={ui('tinder_' + profiles[(person + 1) % profiles.length])} alt="" />}
+      <img key={person} className={matching && ready ? 'match' : swiping ? 'swipe' : undefined}
         style={{ animationDuration: duration + 'ms' }} src={ui('tinder_' + profiles[person])} alt="约约头像" />
     </div>
     {!matching && <div className="buttons">
@@ -85,7 +86,7 @@ export function Forum({ readOnly = false, thread }: { readOnly?: boolean; thread
 }
 
 export function SearchResults({ story }: { story?: string }) {
-  const { g } = useGame()
+  const { g, send } = useGame()
   const { content: c, options } = useEnv()
   const [loading, setLoading] = useState(!options.reduced && g.phase !== 'result')
   useEffect(() => { if (loading) effect('yokan') }, [loading])
@@ -110,6 +111,11 @@ export function SearchResults({ story }: { story?: string }) {
     rows.push(pick('NetaGet_PR5'))
   return <div className="search-results">
     <div className="search-title">{c.text.Search_egosa}</div>
+    {!story && canTryAstra(g) && <button className="astra-ad" aria-pressed={!!g.astra}
+      onClick={() => { effect('kirarin'); send({ type: 'astra', action: 'trial' }) }}>
+      <i aria-hidden /><span>{g.astra ? '试用中 · 晚上选好直播素材，就能让 Astra 写企划' : 'P酱也想下班吗？　GPT-6.3 Astra'}</span>
+      <b>{g.astra ? '取消' : '试用代班'}</b>
+    </button>}
     {loading ? <img className="search-glass" style={{ animationDuration: 600 / options.speed + 'ms' }}
       src={ui('icon_desktop_egosearch')} alt="搜索中" /> :
     <div className="search-feed">{rows.map((row, i) => row && <div className="reply-post" key={row.Id}>

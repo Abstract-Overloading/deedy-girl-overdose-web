@@ -4,6 +4,8 @@ import { ui, validText, type Command } from './content'
 import { useEnv, useGame } from './context'
 import { canAct, canUse, clamp, followerFactors, keys, learn, times } from './engine/rules'
 import { previewStats } from './engine/game'
+import { canDelegate } from './engine/astra'
+import { canSetAlarm } from './engine/shift'
 import { effect } from './sound'
 import { Digits, PixelRun } from './PixelText'
 import { Panel } from './windows'
@@ -22,13 +24,13 @@ export function IdeaBalloon({ anchor, text }: { anchor: Anchor; text?: string })
   const flip = anchor.x > 1210
   const below = anchor.y < 110
   return <div className={'idea-balloon' + (flip ? ' flip' : '') + (below ? ' below' : '') + (text ? ' info' : '')}
-    style={{ left: clamp(anchor.x + (flip ? -195 : 20), 4, 1242), top: below ? anchor.y + 35 : anchor.y - 108 }}>
+    style={{ left: clamp(anchor.x + (flip ? -195 : 20), 4, 1242), top: clamp(below ? anchor.y + 35 : anchor.y - 108, 4, 932) }}>
     <div><img src={ui('JINE_amechan')} alt="" />{c.text.Tooltip_Ame}</div>{text || c.text.System_NewNeta}
   </div>
 }
 
 function ChangeArrows({ delta, followers }: { delta: number; followers?: boolean }) {
-  const count = Math.min(6, followers ? Math.floor(delta / 4) : Math.floor(Math.abs(delta) / 2) + 1)
+  const count = delta === 0 ? 0 : Math.min(6, followers ? Math.floor(Math.abs(delta) / 4) : Math.floor(Math.abs(delta) / 2) + 1)
   return count > 0 ? <i className={delta > 0 ? 'up' : 'down'} aria-hidden>
     <PixelRun value={(delta > 0 ? '↑' : '↓').repeat(count)} />
   </i> : null
@@ -49,8 +51,8 @@ function ActionPreview({ cmd, anchor, hint }: { cmd: Command; anchor: Anchor; hi
       <h2>{cmd.LabelCn}</h2>
       <p>{validText(cmd.DescCn) && cmd.DescCn}</p>
       {keys.map(key => {
-        const delta = future[key] - g.stats[key] || changes[key]
-        if (!delta) return null
+        const delta = future[key] - g.stats[key]
+        if (!delta && !changes[key]) return null
         if (key === 'followers') return <div key={key} data-stat={key} className="forecast-followers">
           <div className="preview-factor">{labels[key]}<ChangeArrows delta={changes[key]} followers /></div>
           {factors.map(([name, value]) => <div className="preview-factor" key={name}>
@@ -60,7 +62,7 @@ function ActionPreview({ cmd, anchor, hint }: { cmd: Command; anchor: Anchor; hi
         return <div className="preview-stat" key={key} data-stat={key}>
           <img src={ui('icon_status_' + icons[key])} alt="" />{labels[key]}
           <div className="delta">
-            <ChangeArrows delta={changes[key] || delta} />
+            <ChangeArrows delta={delta} />
             <Digits value={g.stats[key]} />
           </div>
           <b><PixelRun value="→" /></b><strong><Digits value={future[key]} /></strong>
@@ -91,24 +93,27 @@ interface ButtonProps {
   badgeStyle?: CSSProperties
   disabled?: boolean
   selected?: boolean
+  delegate?: boolean
   onSelect?: () => void
 }
 
-export function ActionButton({ cmd, children, className, label, style, badgeStyle, disabled, selected, onSelect }: ButtonProps) {
+export function ActionButton({ cmd, children, className, label, style, badgeStyle, disabled, selected, onSelect, delegate }: ButtonProps) {
   const { g, send } = useGame()
   const { content: c, scale } = useEnv()
   const [anchor, setAnchor] = useState<Anchor>()
   const [confirm, ask] = useState(false)
+  const [autoReply, setAutoReply] = useState(false)
+  const [alarm, setAlarm] = useState(false)
   const live = cmd.ParentAct === 'Haishin'
   const hint = !disabled && !live && learn(g, c, cmd.ParentAct).length > 0
   const workspace = document.querySelector<HTMLElement>('.workspace')
   const execute = () => {
     ask(false)
     effect('command_execute')
-    send({ type: 'command', id: cmd.Id })
+    send({ type: 'command', id: cmd.Id, delegate: delegate || autoReply, alarm })
   }
   const show = (el: HTMLButtonElement) => {
-    if (!workspace || disabled || !canAct(g)) return
+    if (!workspace || el.disabled || !canAct(g)) return
     const rect = (el.querySelector('.pin, .action-icon') ?? el).getBoundingClientRect()
     const frame = workspace.getBoundingClientRect()
     setAnchor({ x: Math.round((rect.x + rect.width / 2 - frame.x) / scale),
@@ -130,7 +135,7 @@ export function ActionButton({ cmd, children, className, label, style, badgeStyl
       onClick={() => {
         setAnchor(undefined)
         if (onSelect) onSelect()
-        else if (!live && g.part + cmd.PassingTime >= 3) ask(true)
+        else if (!live && g.part + cmd.PassingTime >= 3) { setAutoReply(false); setAlarm(false); ask(true) }
         else execute()
       }}>
       {children}
@@ -141,6 +146,14 @@ export function ActionButton({ cmd, children, className, label, style, badgeStyl
       <Panel title={c.text.Window_Comfirm} width={812} height={352} onClose={() => ask(false)}>
         <div className="confirmation">
           <h3>{cmd.LabelCn}</h3>{c.text.System_AlertHaishin}
+          {canDelegate(g, cmd) && <label className="astra-option">
+            <input type="checkbox" checked={autoReply} onChange={e => setAutoReply(e.target.checked)} />
+            让 Astra 代我秒回 24 小时
+          </label>}
+          {canSetAlarm(g, cmd) && <label className="astra-option shift-option">
+            <input type="checkbox" checked={alarm} onChange={e => setAlarm(e.target.checked)} />
+            设置 08:00 打卡闹钟
+          </label>}
           <div className="buttons">
             <button className="retro" autoFocus onClick={execute}>确定</button>
             <button className="retro" onClick={() => ask(false)}>取消</button>

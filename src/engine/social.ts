@@ -45,9 +45,23 @@ export function cards(c: Content, id: string, text?: string, publicId = id) {
   ].filter(card => validText(card.text) || c.pictures[card.picture])
 }
 
+// One action record may publish to both accounts. Keep the queue chronological
+// and identify the actual records so older posts with the same ID stay intact.
+export function postQueue(c: Content, g: Game) {
+  const updates = publicUpdates(c, g)
+  const expand = (post: Post) => cards(c, post.id, post.text, updates.get(post.id)).map(item => ({ post, item }))
+  const pinned = new Set<Post>()
+  const ids = g.actionPosts ?? g.feed.filter(p => p.day === g.day && p.part === g.part).map(p => p.id)
+  for (const id of ids) {
+    const post = g.feed.find(p => !pinned.has(p) && p.id === id && p.day === g.day && p.part === g.part)
+    if (post) pinned.add(post)
+  }
+  return { queue: [...pinned].flatMap(expand), pinned, expand }
+}
+
 // The feed is replayable from a slot. Give each post its own stable random
 // sequence so that opening an old post cannot change the next day's events.
-function rollFor({ id, day, part }: Post) {
+export function rollFor({ id, day, part }: Pick<Post, 'id' | 'day' | 'part'>) {
   let state = day * 3 + part
   for (const char of id) state = Math.imul(state ^ char.charCodeAt(0), 16777619)
   return (max: number) => {
@@ -63,6 +77,13 @@ function popularity(f: number, tweet: Tweet, roll: (max: number) => number) {
   if (f > 1000) return [Math.trunc(f * .88 + 111), Math.trunc(f * .034 + 5)]
   return [Math.trunc(Math.max(Math.log10(f), .5) * fav * 2) + 1 + roll(9),
     Math.trunc(Math.max(Math.log10(f), 1) * rt) + 1 + roll(9)]
+}
+
+export function compactCount(n: number) {
+  const short = (unit: number) => Math.trunc(n * 10 / unit) / 10
+  if (n >= 1e9) return short(1e9) + 'G'
+  if (n >= 1e6) return short(1e6) + 'M'
+  return n >= 1e4 ? short(1e3) + 'K' : String(n)
 }
 
 export function reactions(c: Content, post: Post) {

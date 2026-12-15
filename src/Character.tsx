@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { frame, ui } from './content'
-import { useEnv, useGame, useTimer } from './context'
+import { useEnv, useGame, useTimer, visibleTimeout } from './context'
 import { effect } from './sound'
 import type { Game } from './engine/game'
 
@@ -17,22 +17,29 @@ export function Sprite({ name, once, onEnd }: { name: string; once?: boolean; on
   done.current = onEnd
   const clip = content.animations[name] ?? content.animations[name.startsWith('stream_cho') ? 'stream_cho_akaruku' : 'stream_ame_idle']
   useEffect(() => {
-    let timer: number
+    let cancel: (() => number) | undefined
     let index = 0
+    let prefetched = 1
     const picture = image.current!
-    for (const key of new Set(clip.frames.map(([, file]) => file))) new Image().src = frame(key)
     function show() {
-      if (index >= clip.frames.length) {
+      if (index >= clip.frames.length || (options.reduced && index > 0)) {
         if (once || !clip.loop || options.reduced) { done.current?.(); return }
         index = 0
       }
       const [at, file] = clip.frames[index++]
       picture.src = frame(file)
+      // Loading all 185 transformation frames upfront can starve the music
+      // request. Keep only the next few frames ahead of the playhead.
+      while (!options.reduced && prefetched < Math.min(index + 5, clip.frames.length)) {
+        const next = new Image()
+        next.fetchPriority = 'low'
+        next.src = frame(clip.frames[prefetched++][1])
+      }
       const until = clip.frames[index]?.[0] ?? clip.duration
-      timer = window.setTimeout(show, Math.max(16, until - at))
+      cancel = visibleTimeout(show, options.reduced ? clip.duration : Math.max(16, until - at))
     }
     show()
-    return () => window.clearTimeout(timer)
+    return () => { cancel?.() }
   }, [clip, once, options.reduced])
   return <img ref={image} className="character" alt="" src={frame(clip.frames[0][1])} />
 }
@@ -43,7 +50,7 @@ export function Camera({ children, bg = 'bg_stream' }: { children: ReactNode; bg
 
 const ordinary = ['handspinner1', 'headphone', 'idle', 'nail', 'selfie', 'sleep', 'voice_training', 'idle_normal_a', 'idle_happy_a']
 
-export function Webcam({ angry }: { angry: boolean }) {
+export function Webcam({ angry, medicineFrame }: { angry: boolean; medicineFrame?: string }) {
   const { g, send } = useGame()
   const { content: c } = useEnv()
   const [pat, setPat] = useState(0)
@@ -65,7 +72,7 @@ export function Webcam({ angry }: { angry: boolean }) {
       if (action === 'EntameGame') return 'game_' + style
       if (action === 'InternetYoutube') return style === 'a' ? 'movie' : 'movie_' + style
       if (action.startsWith('Internet')) return /PoketterF[01]Y45$/.test(action) ? 'egosearching_ura' : 'egosearching'
-      if (action.startsWith('Okusuri')) return 'drag'
+      if (action.startsWith('Okusuri')) return 'idle'
       if (action === 'PlayMakeLove' || action === 'PlayKimeLove') return 'out_e'
       if (g.pats === undefined) return smile
     }
@@ -85,7 +92,8 @@ export function Webcam({ angry }: { angry: boolean }) {
     if (g.pats !== undefined) send({ type: 'pat' })
   }}>
     <Camera bg={roomBackground(g)}>
-      <Sprite name={'stream_ame_' + appearance()} />
+      {medicineFrame ? <img className="character taking" alt="" src={frame(medicineFrame)} /> :
+        <Sprite name={'stream_ame_' + appearance()} />}
       {pat > 0 && <img className="pat" key={pat} src={ui('icon_pinkheart')} alt="" />}
       {g.pats !== undefined && <span className="pat-help" aria-live="polite">
         {g.pats ? c.tips.Tooltip_more : c.tips.Tooltip_nadenade}

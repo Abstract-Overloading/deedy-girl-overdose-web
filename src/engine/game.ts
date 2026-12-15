@@ -4,14 +4,17 @@ import { afterFinalStream, afterHorror, afterYears, answerEvent, chipMessages, c
   enterNight, morning, night, replyText, weekdayMessage } from './events'
 import { remindNeedy, sendLetter } from './needy'
 import { broadcastFor, controlLive, initialPlayback, reading, type LiveControl, type Playback } from './broadcast'
-import { addPosts, matchesTime, paired, publicUpdates } from './social'
+import { addPosts, matchesTime, paired, postQueue, publicUpdates } from './social'
+import { medicineWarning } from './medicine'
+import { answerAstra, askForComfort, astraEnding, astraPost, canDelegate, canTryAstra, verifyProducer, type AstraStep } from './astra'
+import { canSetAlarm, changeShift, type Shift, type ShiftAction } from './shift'
 
 type Resume = 'free' | 'nextDay' | 'ending' | 'transform' | 'live' | 'letter' | 'promise' | 'memory' | 'farewell'
   | 'interlude' | 'headlines' | 'acting' | 'privateFeed' | 'years' | 'lastPosts' | 'lastChoice'
 const privateSteps = { notice: 'followers', followers: 'profile', profile: 'request', request: 'blocked' } as const
 type Phase = 'login' | 'intro' | 'beforeStream' | 'result' | 'afterStream'
-  | 'goodnight' | 'morning' | 'stamp' | 'scene' | 'omen' | 'closedFeed' | 'beforeLastStream' | Resume
-export type Message = { day: number; part: number; id: string; fromMe?: boolean; sticker?: boolean; text?: string }
+  | 'goodnight' | 'morning' | 'stamp' | 'scene' | 'omen' | 'closedFeed' | 'beforeLastStream' | 'astra' | 'shift' | Resume
+export type Message = { day: number; part: number; id: string; fromMe?: boolean; sticker?: boolean; text?: string; auto?: boolean }
 export type Post = { id: string; day: number; part: number; followers?: number; text?: string }
 
 export interface Game {
@@ -44,6 +47,7 @@ export interface Game {
   shownPosts?: number
   lastChoices?: number
   actionPosts?: string[]
+  published?: number
   topics: string[]
   unlocked: string[]
   used: string[]
@@ -51,10 +55,14 @@ export interface Game {
   current: string
   ending: string
   pats?: number
+  medicineMovie?: number
   playback?: Playback
   diary?: number
   journalCount?: number
   returnDay?: number
+  astraEnabled: boolean
+  astra?: AstraStep
+  shift?: Shift
 }
 
 export type GameEvent =
@@ -68,7 +76,9 @@ export type GameEvent =
   | { type: 'login'; password: string }
   | { type: 'answer'; id: string }
   | { type: 'sticker'; id: string }
-  | { type: 'command'; id: string }
+  | { type: 'command'; id: string; delegate?: boolean; movie?: number; alarm?: boolean }
+  | { type: 'shift'; action: ShiftAction }
+  | { type: 'astra'; action: 'trial' | 'verify' | 'renew' }
   | { type: 'finalBroadcast' }
   | { type: 'finishLive' }
   | LiveControl
@@ -77,10 +87,10 @@ export type GameEvent =
 const seq = (start: number, end: number, day = 0) =>
   Array.from({ length: end - start + 1 }, (_, i) => 'Day' + day + '_JINE' + String(start + i).padStart(3, '0'))
 
-export function newGame(slot: number): Game {
+export function newGame(slot: number, astraEnabled = false): Game {
   const stats = { followers: 1, stress: 5, love: 40, dark: 15 }
   return {
-    version: 1, slot, day: 1, part: 2, phase: 'login', stats, before: stats, stressMax: 100,
+    version: 1, slot, astraEnabled, day: 1, part: 2, phase: 'login', stats, before: stats, stressMax: 100,
     loveMax: 100, stressWarning: false, events: [], scene: '', resume: 'free', wish: 0,
     streak: 0, high: false, bonus: { game: 0, film: 0, drug: 0, charm: 0, talk: 0, sns: 0, penalty: 0 },
     history: [], readCount: 0, ignored: 0, skippedMessage: false,
@@ -90,7 +100,9 @@ export function newGame(slot: number): Game {
 }
 
 function message(g: Game, id: string, fromMe = false, sticker = false, text?: string) {
-  return [...g.history, { id, fromMe, sticker, day: g.day, part: g.part, text }]
+  const entry: Message = { id, fromMe, sticker, day: g.day, part: g.part, text }
+  if (id === 'Astra_comfort') entry.auto = true
+  return [...g.history, entry]
 }
 
 export function hasUnread(g: Game) {
@@ -157,11 +169,12 @@ function settle(g: Game, cmd: Command, c: Content): Game {
   const b = g.bonus
   const live = cmd.ParentAct === 'Haishin'
   const posts = actionPosts(g, cmd, c)
+  if (g.astraEnabled && g.astra === 'auto' && cmd.Id === 'SleepToTomorrow3') posts.unshift(astraPost.Id)
   const next: Game = {
-    ...g, phase: 'result', before: g.stats, stats: predict(g, cmd),
+    ...g, phase: 'result', before: g.stats, stats: predict(g, cmd), medicineMovie: undefined,
     returnDay: cmd.Id === 'Yamihaishin_3' ? g.day + 3 : g.returnDay,
     log: [...g.log, cmd.Id], used: live ? [...g.used, cmd.Id] : g.used,
-    actionPosts: posts, feed: addPosts(g, ...posts),
+    actionPosts: posts, published: 0, feed: addPosts(g, ...posts),
     high: g.high || (cmd.Id.startsWith('Okusuri') && cmd.OkusuriCount > 0),
     bonus: {
       game: clamp(b.game + cmd.GameCount, 0, 60), film: clamp(b.film + cmd.CinePhillCount, 0, 60),
@@ -211,7 +224,22 @@ function playMemory(g: Game, c: Content): Game {
 
 export function transition(g: Game, event: GameEvent, c: Content): Game {
   switch (event.type) {
+    case 'shift': {
+      const next = changeShift(g, event.action)
+      return next !== g && next.phase === 'free' ? morning(next, c) : next
+    }
+    case 'astra':
+      if (!g.astraEnabled) return g
+      if (event.action === 'trial' && canTryAstra(g)) return { ...g, astra: g.astra ? undefined : 'trial' }
+      if (event.action === 'verify') return verifyProducer(g)
+      if (event.action === 'renew' && g.phase === 'astra' && g.astra === 'renew' && !g.pending.length)
+        return { ...g, phase: 'ending', ending: astraEnding.Id }
+      return g
     case 'revealPost': {
+      if (g.phase === 'result' && g.published !== undefined) {
+        const total = postQueue(c, g).queue.length
+        return g.published < total ? { ...g, published: event.all ? total : g.published + 1 } : g
+      }
       if (g.phase !== 'beforeLastStream' && g.phase !== 'lastPosts') return g
       const total = lastPostIds(g, c).length
       const count = g.shownPosts ?? 1
@@ -232,6 +260,12 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
           line.BodyCn.replace('{0}', () => reply.text ?? '') : undefined
         return { ...g, history: message(g, id, line?.Speaker === 'pi', false, text), pending: g.pending.slice(1) }
       }
+      if (g.phase === 'astra') {
+        if (g.astra === 'human') return morning({ ...g, astra: undefined, scene: '', phase: 'free' }, c)
+        if (g.astra === 'echo') return { ...g, astra: 'bought', pending: ['Astra_bought'], choices: ['Astra_plan'] }
+        return g
+      }
+      if (g.phase === 'scene' && g.scene === 'Astra' && !g.choices.length) return night({ ...g, scene: '' }, c)
       if (g.phase === 'scene' && !g.choices.length)
         return g.resume === 'memory' ? playMemory(g, c) : finishScene(g, c, event.offlineRepeat)
       if (g.phase === 'headlines') return { ...g, phase: 'live', part: 2 }
@@ -287,6 +321,7 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
     case 'answer': {
       if (g.pending.length || !g.choices.includes(event.id)) return g
       const reply = { ...g, history: message(g, event.id, true), choices: [] }
+      if (g.scene === 'Astra') return g.astraEnabled ? answerAstra(reply, event.id) : g
       if (g.phase === 'intro') return { ...reply, phase: 'beforeStream', pending: seq(9, 16) }
       if (g.phase === 'afterStream') return {
         ...reply, phase: 'goodnight', pending: [event.id.endsWith('001') ? 'Day0_JINE024' : 'Day0_JINE025', ...seq(26, 30)],
@@ -296,6 +331,7 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
       break
     }
     case 'sticker':
+      if (g.phase === 'astra') return verifyProducer(g, event.id)
       if (!g.pending.length && (g.phase === 'stamp' || g.phase === 'free' && !c.events[g.scene]?.input)) {
         return { ...g, phase: 'free', history: message(g, event.id, true, true) }
       }
@@ -307,7 +343,13 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
       const cmd = c.commands[event.id]
       if (!cmd || !canUse(g, cmd) || !groups.some(group => actionIds(group, g, c).includes(cmd.Id))) return g
       const live = cmd.ParentAct === 'Haishin' && c.streams[event.id]
+      if (event.delegate && !canDelegate(g, cmd)) return g
+      if (event.alarm && (event.delegate || !canSetAlarm(g, cmd))) return g
       return { ...g, current: cmd.Id, phase: live ? 'transform' : 'acting', unlocked: [],
+        history: medicineWarning(cmd.Id, g.stats.stress) ? message(g, 'Event_Badtrip_Sihan_JINE001') : g.history,
+        medicineMovie: cmd.Id === 'OkusuriPsyche' ? clamp(Math.trunc(event.movie || 1), 1, 32) : undefined,
+        astra: event.delegate ? (live ? 'script' : 'auto') : g.astra,
+        shift: event.alarm ? { step: 'armed', minute: 0, night: false } : undefined,
         pats: cmd.Id === 'PlayIchatukuIchatuku' || cmd.Id === 'PlayIchatukuKizu' ? 0 : undefined,
         readCount: g.history.length, skippedMessage: hasUnread(g), choices: [], scene: '' }
     }
@@ -318,6 +360,8 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
       const player = g.playback ?? initialPlayback
       const playback = controlLive(stream, g.current, player, event)
       if (playback === player) return g
+      if (event.type === 'reaction' && playback.removed.length > player.removed.length && stream.cues[event.index].bad)
+        return { ...g, playback, stats: { ...g.stats, stress: Math.max(0, g.stats.stress - 1) } }
       if (playback.pos >= reading(stream, g.current, playback).timeline.length)
         return transition(g, { type: 'finishLive' }, c)
       return { ...g, playback }
@@ -332,10 +376,11 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
       return {
         ...g, phase: 'result', before: g.stats,
         stats: { ...g.stats, followers: g.stats.followers + 1000, stress: g.stats.stress + 10 },
-        actionPosts: ['Day0_Poketter_001'], feed: addPosts(g, 'Day0_Poketter_001'),
+        actionPosts: ['Day0_Poketter_001'], published: 0, feed: addPosts(g, 'Day0_Poketter_001'),
       }
     case 'proceed': {
       if (g.phase !== 'result') return g
+      g = { ...g, published: undefined }
       if (g.current === 'Haishin_Day0') return {
         ...g, phase: 'afterStream', pending: seq(17, 23),
         choices: ['Day0_JINE023_Oprtion001', 'Day0_JINE023_Oprtion002'],
@@ -346,6 +391,7 @@ export function transition(g: Game, event: GameEvent, c: Content): Game {
       if (g.current === 'OkusuriPsyche' && g.used.includes('Imbouron_5') && !g.events.includes('ChipGet_Imbouron_6')) {
         next = chipMessages({ ...next, events: [...g.events, 'ChipGet_Imbouron_6'] }, c, ['Imbouron_6'])
       }
+      if (g.astraEnabled && g.astra === 'script') return askForComfort(next)
       if (part >= 3) return night(next, c)
       if (g.current === 'DarknessS1' || g.current === 'DarknessS2') {
         const current = 'Darkness_' + g.current.at(-1)

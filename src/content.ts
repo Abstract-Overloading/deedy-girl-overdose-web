@@ -1,3 +1,6 @@
+import { astraComments, astraEnding, astraLines, astraOpener, astraPost } from './engine/astra'
+import { shiftEnding } from './engine/shift'
+
 export interface Command {
   Id: string
   ParentAct: string
@@ -127,10 +130,11 @@ export function indexContent(tables: Tables, story: ScriptData, animations: Reco
   return {
     ...story, tables, animations, pictures,
     text: textMap(tables.SystemText), tips: textMap(tables.Tooltip),
-    lines: byId(tables.Line), tweets: byId(tables.Tweet), commentsByPost: byId(tables.KRep), commands: byId(tables.Cmd),
-    endings: byId(tables.Ending), acts: byId(tables.Act),
-    talks: textMap(tables.TenComment),
-    comments: { ...textMap(tables.KusoComment), ...Object.fromEntries(tables.MobComment.map(r => [r.Id, r.BodyCh])) },
+    lines: byId([...tables.Line, ...astraLines]), tweets: byId([...tables.Tweet, astraPost]),
+    commentsByPost: byId(tables.KRep), commands: byId(tables.Cmd),
+    endings: byId([...tables.Ending, astraEnding, shiftEnding]), acts: byId(tables.Act),
+    talks: Object.assign(textMap(tables.TenComment), { Astra_open: astraOpener }),
+    comments: Object.assign(textMap(tables.KusoComment), Object.fromEntries(tables.MobComment.map(r => [r.Id, r.BodyCh])), astraComments),
   }
 }
 export type Content = ReturnType<typeof indexContent>
@@ -155,7 +159,8 @@ export async function loadContent(): Promise<Content> {
     !story.streams.Gamejikkyou_1?.cues.some(cue => cue.type === 'crowd') ||
     !story.streams.Ending_Meta_haishin?.cues.some(x => x.choices?.length) || story.forumArt === undefined || !story.replies?.Angel?.length ||
     !story.events?.Scenario_Yachin || !story.events.Event_Dialog || !story.events.Event_Instead?.input || !story.completed?.[30] ||
-    !story.places?.[0]?.pin || story.places[0].active === undefined || !animations.stream_ame_idle)
+    !story.places?.[0]?.pin || story.places[0].active === undefined || !animations.stream_ame_idle ||
+    [...'abcdg'].some(id => !animations['stream_ame_drag_' + id]))
     throw new Error('本地资源不完整或版本过旧')
   return indexContent(tables, story, animations, pictures)
 }

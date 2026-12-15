@@ -59,13 +59,15 @@ export function Journey() {
   const layers = c.tables.Journeys[variant]
   const app = c.tables.Apps.find(a => a.appType === [44, 73, 74, 80][variant])!
   const [departed, depart] = useState(reduced)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'missing'>('loading')
   const canvas = useRef<HTMLCanvasElement>(null)
   const advance = () => send({ type: 'advance' })
   useTimer(departed ? null : 2000 / speed, () => depart(true))
-  useTimer(departed ? (reduced ? 2100 : 13000) / speed : null, advance)
+  useTimer(departed && status === 'loading' ? 6000 : null, () => setStatus('missing'))
+  useTimer(!departed || status === 'loading' ? null : (reduced || status === 'missing' ? 2100 : 13000) / speed, advance)
 
   useEffect(() => {
-    if (!departed) return
+    if (!departed || status === 'missing') return
     const ctx = canvas.current!.getContext('2d')!
     ctx.imageSmoothingEnabled = false
     let stopped = false
@@ -78,7 +80,11 @@ export function Journey() {
     }
     let elapsed = 0
     let prev = 0
-    const pause = () => { prev = 0 }
+    function sync() {
+      cancelAnimationFrame(frame)
+      prev = 0
+      if (!document.hidden) tick(performance.now())
+    }
     function tick(now: number) {
       if (stopped) return
       if (prev) elapsed += (now - prev) * speed / 1000
@@ -86,20 +92,21 @@ export function Journey() {
       draw(ctx!, layers, images, reduced ? 5.25 : elapsed)
       if (!reduced) frame = requestAnimationFrame(tick)
     }
-    document.addEventListener('visibilitychange', pause)
     Promise.all([...colors].map(async ([key, color]) => {
       images.set(key, await texture(key, color))
     })).then(() => {
       if (stopped) return
       music('Train')
-      tick(performance.now())
-    }).catch(() => console.warn('列车画面加载失败，请重新导入本地资源'))
+      document.addEventListener('visibilitychange', sync)
+      sync()
+      setStatus('ready')
+    }).catch(() => { if (!stopped) setStatus('missing') })
     return () => {
       stopped = true
       cancelAnimationFrame(frame)
-      document.removeEventListener('visibilitychange', pause)
+      document.removeEventListener('visibilitychange', sync)
     }
-  }, [layers, reduced, speed, departed])
+  }, [layers, reduced, speed, departed, status === 'missing'])
 
   return <div className="modal travel" onClick={() => {
     if (!departed) depart(true)
@@ -108,8 +115,11 @@ export function Journey() {
     <Panel title={c.text.Window_Train} width={app.FirstWidth} height={app.FirstHeight}
       x={app.FirstPosX} y={1080 - app.FirstPosY} hidden={!departed}>
       <canvas ref={canvas} className="journey" data-variant={variant} width={524} height={356} />
+      {status !== 'ready' && <div className="train-status" role="status">
+        {status === 'missing' ? '列车画面未加载，正在前往目的地…' : '正在进站…'}
+      </div>}
     </Panel>
-    {(!departed || !galaxy) && <button className="skip-travel" aria-label={departed ? '跳过出行' : '出发'} />}
+    {(!departed || !galaxy) && <button autoFocus className="skip-travel" aria-label={departed ? '跳过出行' : '出发'} />}
   </div>
 }
 

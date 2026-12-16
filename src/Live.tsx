@@ -19,9 +19,16 @@ function paidColor(g: Game, cue: Cue, pos: number) {
   return superchatColors[roll(8) % 7]
 }
 
-function gift(id: string) {
-  return { id, icon: giftIcons[Math.floor(Math.random() * giftIcons.length)],
-    left: Math.random() * 100 + '%', top: Math.random() * 100 + '%' }
+function giftBatch(pos: number, count: number) {
+  // Keep enlarged gifts in the outer thirds. Stagger the seven rainbow gifts on both sides.
+  const side = Math.floor(Math.random() * 2)
+  const rainbow = count > 1
+  return Array.from({ length: count }, (_, i) => {
+    const inset = rainbow ? (i % 4 < 2 ? 18 : 9) : 14 + Math.random() * 4
+    const top = rainbow ? 31 + 54 * i / (count - 1) : 36 + Math.random() * 50
+    return { id: pos + '-' + i, icon: giftIcons[Math.floor(Math.random() * giftIcons.length)], rainbow,
+      left: ((side + i) % 2 ? 100 - inset : inset) + '%', top: top + '%' }
+  })
 }
 
 function viewerCount(g: Game, past: Cue[]) {
@@ -124,7 +131,7 @@ export function Live() {
   const action = past.findLast(x => (x.type === 'speak' || x.type === 'silent') && x.animation)
   const comments = past.flatMap((x, i) => x.type === 'crowd' || x.type === 'comment'
     ? [{ x, i, color: paidColor(g, x, i), deleted: removed.includes(stream.cues.indexOf(x)), picked: selected.includes(x) }] : [])
-  const [gifts, setGifts] = useState<ReturnType<typeof gift>[]>([])
+  const [gifts, setGifts] = useState<ReturnType<typeof giftBatch>>([])
   const actionIndex = action ? past.lastIndexOf(action) : -1
   const [finished, setFinished] = useState(-1)
   const line = speech?.type === 'speak' ? (speech.quote ? '「' + c.comments[speech.id] + '」' : c.talks[speech.id]) : ''
@@ -181,7 +188,7 @@ export function Live() {
     if (count) {
       effect('haisin_superchat')
       if (!options.reduced) {
-        const batch = Array.from({ length: count }, (_, i) => gift(pos + '-' + i))
+        const batch = giftBatch(pos, count)
         setGifts(current => [...current, ...batch])
       }
     }
@@ -224,7 +231,7 @@ export function Live() {
       <div className={'broadcast' + (dark ? ' dark' : '') + (inverted ? ' inverted' : '')}>
         <button className="video" onClick={next} aria-label="直播下一句">
           <Camera bg={liveBackground(g)}>
-            {gifts.map(({ id, icon, left, top }) => <img key={id} className="superchat-gift" src={ui(icon)} alt=""
+            {gifts.map(({ id, icon, left, top, rainbow }) => <img key={id} className={'superchat-gift' + (rainbow ? ' small' : '')} src={ui(icon)} alt=""
               style={{ left, top }} onAnimationEnd={e => {
                 if (e.animationName === 'gift-fall') setGifts(current => current.filter(x => x.id !== id))
               }} />)}

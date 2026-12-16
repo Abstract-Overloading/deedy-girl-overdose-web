@@ -2,7 +2,7 @@ import { Panel } from './windows'
 import { useEffect, useState } from 'react'
 import { useEnv, useGame, useTimer } from './context'
 import { ui, validText, type Place } from './content'
-import { actionIds, canUse, format, keys, medicineSheets, streamSlots, type Group, type Stats } from './engine/rules'
+import { actionIds, canUse, keys, medicineSheets, streamSlots, type Group, type Stats } from './engine/rules'
 import { astraOpener, canDelegate } from './engine/astra'
 import { canSetAlarm } from './engine/shift'
 import { SearchResults } from './Network'
@@ -41,27 +41,23 @@ function HistoryBar({ percent }: { percent: number }) {
 export function Status({ previous }: { previous?: Stats }) {
   const { g } = useGame()
   const { content: c } = useEnv()
-  const followers = g.stats.followers
   const [showChange, show] = useState(!!previous)
   useTimer(showChange ? 1800 : null, () => show(false))
-  const [change, track] = useState({ followers, diff: followers })
-  useEffect(() => {
-    track(last => last.followers === followers ? last : { followers, diff: followers - last.followers })
-  }, [followers])
+  // The initial follower predates the first action. Later hovers use the saved action baseline.
+  const followerBase = g.day === 1 && g.stats.followers === 1 ? 0 : g.before.followers
   return <div className="status">
     {keys.map((k, index) => {
       const val = g.stats[k]
-      const diff = val - (previous?.[k] ?? val)
+      const diff = val - (previous?.[k] ?? (k === 'followers' ? followerBase : val))
       const max = k === 'stress' ? g.stressMax : k === 'love' ? g.loveMax : 100
       const tip = c.tips[['ToolTip_Follower', 'ToolTip_Stress', 'ToolTip_Love', 'ToolTip_Yamido'][index]]
       const alert = (k === 'stress' && val >= 80) || (k === 'dark' && val === 0) || (k === 'love' && (!val || val === max))
-      const topic = k === 'followers' ? change.diff :
+      const value = k === 'followers' || diff ? diff :
         c.text['Status_' + statusNames[k] + String(Math.min(Math.floor(val / 20), 4) * 20).padStart(2, '0')]
-      const value = previous && diff ? diff : topic
       return <div key={k} className={'stat ' + k + (alert ? ' danger' : '')} title={tip} data-stat={k}>
         <img src={ui('icon_status_' + icons[k])} alt="" />
         <div className="stat-value"><span>{labels[k]}</span>
-          <strong><Digits value={previous ? format(val) : val} /></strong>{k !== 'followers' && <small><Digits value={'/' + max} /></small>}</div>
+          <strong><Digits value={val} /></strong>{k !== 'followers' && <small><Digits value={'/' + max} /></small>}</div>
         {k !== 'followers' && <HistoryBar percent={val / max * 100} />}
         <span className={'stat-tip' + (showChange && diff ? ' diff' : '')}>
           {typeof value === 'number' ? <Digits value={(value > 0 ? '+' : '') + value} /> : value}

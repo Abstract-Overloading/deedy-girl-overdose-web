@@ -196,6 +196,7 @@ test('摄像头拖开后，指向未解锁的秘密文件会被挡住，集满�
 test('窗口层级、分支选择、首播读留言、回档及第二次直播', async ({ page }) => {
   await intro(page)
   await expect(page.locator('.app-status [data-stat="followers"] strong')).toHaveText('1')
+  await expect(page.locator('.app-status .followers .stat-tip')).toHaveText('+1')
   const bar = page.locator('.app-camera .bar')
   const pos = await dragCamera(page, 55, 38)
   expect((await bar.boundingBox())!.x).toBeCloseTo(pos.x + 55, 0)
@@ -238,7 +239,8 @@ test('窗口层级、分支选择、首播读留言、回档及第二次直播',
   await next.click()
   await expect(page.locator('.subtitle')).toContainText(getText(TenComment, 'Haisin_Day0_Chou013'))
   for (let i = 0; i < 4; i++) await next.click()
-  await expect(page.locator('.result [data-stat="followers"] strong')).toHaveText('1,001')
+  await expect(page.locator('.result [data-stat="followers"] strong')).toHaveText('1001')
+  await expect(page.locator('.result .followers .stat-tip')).toHaveText('+1000')
   await expect(page.locator('.result [data-stat="stress"] strong')).toHaveText('14')
   await expect(page.locator('.result article')).toHaveCount(2)
   await expect(page.locator('.result article').first()).toContainText('糖糖')
@@ -756,6 +758,9 @@ test('人工智能重度依赖：新档交出三份工作，验证可自救或�
   await button('跳过变身').click()
   await expect(page.locator('.subtitle')).toContainText('秒回每一个喜欢我的人')
   await button('跳过直播').click()
+  const followers = page.locator('.result .followers')
+  await expect(followers.locator('strong')).toHaveText('1031')
+  await expect(followers.locator('.stat-tip.diff')).toHaveText('+30')
   await proceed()
   await button('让 Astra 代我安慰她').click()
   await expect(page.locator('.history')).toContainText('Astra 代发')
@@ -769,6 +774,9 @@ test('人工智能重度依赖：新档交出三份工作，验证可自救或�
   await page.getByRole('alertdialog').getByText('确定').click()
   await expect(page.locator('.result [data-post="Astra_24h"][data-account="public"]')).toContainText('全天候在线')
   await expect(page.locator('.result [data-post="Astra_24h"][data-account="private"]')).toContainText('谁在和谁说晚安')
+  await expect(followers.locator('strong')).toHaveText('1031')
+  await followers.hover()
+  await expect(followers.locator('.stat-tip')).toHaveText('0')
   await proceed()
   await expect(page.locator('.astra-time')).toContainText('DAY 4')
   await expect(page.locator('.history')).toContainText('昨晚 23:59')
@@ -893,6 +901,22 @@ async function openGroup(page: Page, name: string) {
   await expect(icon).toHaveAttribute('aria-disabled', 'false')
   await icon.click()
 }
+
+test('任务管理器在七位粉丝数和增量同时显示时不遮挡或截断数字', async ({ page }) => {
+  const before = { followers: 8300000, stress: 15, dark: 33, love: 40 }
+  await fromDay(page, 26, 2, { followers: 9999999 }, { phase: 'result', current: 'Zatudan_1', before })
+  const row = page.locator('.result .followers')
+  await row.hover()
+  await expect(row.locator('strong')).toHaveText('9999999')
+  await expect(row.locator('.stat-tip')).toHaveText('+1699999')
+  const image = (await row.locator('img').boundingBox())!
+  const total = (await row.locator('strong svg').boundingBox())!
+  const change = (await row.locator('.stat-tip svg').boundingBox())!
+  const panel = (await page.locator('.result .status').boundingBox())!
+  expect(image.x + image.width).toBeLessThanOrEqual(total.x)
+  expect(total.x + total.width).toBeLessThanOrEqual(change.x)
+  expect(change.x + change.width).toBeLessThanOrEqual(panel.x + panel.width)
+})
 
 test('任务管理器、睡觉和陪玩悬浮显示动态差值、时段与素材提示', async ({ page }) => {
   await fromDay(page, 2, 0, { dark: 15 }, { history: [
@@ -1347,7 +1371,16 @@ test('直播速度教程、三档循环、打赏退场、黑评气泡和彩虹�
   const paid = items.findIndex(x => x.reply)
   for (let i = 0; i < paid; i++) await next.click()
   const gifts = page.locator('.superchat-gift')
+  const atSides = () => gifts.evaluateAll(items => items.length > 0 && items.every(item => {
+    const camera = item.parentElement!.getBoundingClientRect()
+    // Inspect the grown, tilted icons, not just their smaller starting positions.
+    for (const animation of item.getAnimations()) animation.currentTime = 450
+    const box = item.getBoundingClientRect()
+    return box.left >= camera.left && box.right <= camera.right && box.top >= camera.top && box.bottom <= camera.bottom &&
+      (box.right <= camera.left + camera.width / 3 || box.left >= camera.right - camera.width / 3)
+  }))
   await expect(gifts).toHaveCount(1)
+  expect(await atSides()).toBe(true)
   await expect(gifts).toHaveAttribute('src', /icon_(bear|heart|mendako|pien_cat|tea)\.png$/)
   expect(await plays('haisin_superchat')).toBe(1)
   const color = await page.locator('.comment.paid').first().evaluate(el => getComputedStyle(el).backgroundColor)
@@ -1368,6 +1401,7 @@ test('直播速度教程、三档循环、打赏退场、黑评气泡和彩虹�
   await fromDay(page, 8, 2, game.stats, { phase: 'live', current: game.current, playback: { ...initialPlayback, pos, paused: true } })
   await expect(page.locator('.rainbow i')).toHaveCount(7)
   await expect(gifts).toHaveCount(7)
+  expect(await atSides()).toBe(true)
   await expect(gifts).toHaveCount(0)
 })
 

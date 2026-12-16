@@ -8,6 +8,7 @@
 .superchat-gift { position: absolute; width: 100px; height: 100px; margin: -50px; pointer-events: none;
   animation: gift-rise .2s ease-out forwards, gift-grow .4s ease-out forwards, gift-shake .2s .4s 10,
     gift-fall .4s 2.4s ease-in forwards }
+.superchat-gift.small { width: 56px; height: 56px; margin: -28px }
 @keyframes gift-rise { to { translate: 0 -60px } }
 @keyframes gift-grow { to { scale: 1.5 } }
 @keyframes gift-shake { 25% { rotate: 20deg } 75% { rotate: -20deg } }

@@ -7,7 +7,6 @@ export const groups: Group[] = ['stream', 'play', 'sleep', 'meds', 'net', 'out']
 export const keys = ['followers', 'stress', 'love', 'dark'] as const
 export const times = ['中午', '傍晚', '晚上']
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi))
-export const format = (n: number) => n.toLocaleString('en-US')
 
 // Each open sheet exposes only the commands for its own item.
 export function medicineSheets(g: Game) {

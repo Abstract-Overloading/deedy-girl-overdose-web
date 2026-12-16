@@ -1,24 +1,24 @@
 @font-face { font-family: Dinkie7; src: url('/local/DinkieBitmap-7px.ttf') format('truetype'); font-display: swap }
-.digits { display: inline-flex; align-items: center; height: 1em; line-height: 1; vertical-align: bottom; color: transparent; position: relative }
-.digits svg { position: absolute; height: 100%; width: auto; right: 0; color: var(--digit-color, var(--ink)) }
-.digits { font-family: monospace; letter-spacing: .4em; font-weight: normal }
+.digits { display: inline-flex; align-items: center; height: 1em; max-width: 100%; line-height: 1; vertical-align: bottom; color: transparent; position: relative }
+.digits svg { position: absolute; width: 100%; height: 100%; color: var(--digit-color, var(--ink)) }
 .status { height: 100%; display: grid; grid-template-rows: repeat(4, 1fr); background: #fcf0fd; padding: 11px 8px 4px }
-.stat { position: relative; display: flex; align-items: center; gap: 12px; min-height: 0 }
+.stat { position: relative; display: flex; align-items: center; gap: 12px; min-height: 0; min-width: 0 }
 .stat > img { width: 48px; height: 40px }
 .stat-value { font-size: 0; line-height: 1; white-space: nowrap }
 .stat-value > span { display: block; font: 16px/1 Dinkie7,Zpix,sans-serif; color: #5cb3df; margin-bottom: 3px }
 .stat-value strong { display: inline-block; width: 72px; text-align: right; font-size: 24px }
 .stat-value small { font-size: 16px; --digit-color: #999 }
-.followers .stat-value strong { width: auto; font-size: 40px }
+.followers .stat-value { flex: 1; min-width: 0 }
+.followers .stat-value strong { width: 100%; text-align: left; font-size: 40px }
 .meter { position: absolute; right: 2px; width: 132px; height: 56px; background: #dbbeed }
 .meter i { position: absolute; right: 0; width: 3.34%; bottom: 0; background: #5cb3df }
 .meter svg { width: 96.67%; height: 100%; fill: #5cb3df }
-.stat-tip { display: none; position: absolute; left: 144px; width: 256px; height: 48px; padding: 0 4px 0 18px;
-  font-size: 20px; background: url('/local/ui/hitokoto.png') center/100% 100%; align-items: center }
+.stat-tip { display: none; position: relative; flex: none; margin-left: auto; width: 150px; height: 48px; padding: 0 4px 0 18px;
+  font-size: 20px; line-height: 1.1; background: url('/local/ui/hitokoto.png') center/100% 100%; align-items: center }
 .stat-tip .digits { font-size: 24px }
 .status:hover .stat-tip, .stat-tip.diff { display: flex }
 .stat-tip.diff { animation: tip-in .2s steps(5) }
-@keyframes tip-in { from { transform: translateX(-36px) } }
+@keyframes tip-in { from { transform: translateX(-10px) } }
 .stat.danger strong { --digit-color: #e75252; animation: wobble .2s steps(3) infinite }
 @keyframes wobble { 25% { transform: translate(-2px,1px) } 75% { transform: translate(2px,-1px) } }
 .result .followers strong { font-size: 32px }
